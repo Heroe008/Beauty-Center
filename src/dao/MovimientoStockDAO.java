@@ -4,23 +4,16 @@ import modelo.MovimientoStock;
 
 import java.util.List;
 
-/**
- * Entradas y salidas de inventario. Al insertar, el trigger de MySQL
- * (trg_movstock_ai) suma o resta el stock del producto automáticamente.
- */
 public class MovimientoStockDAO extends BaseDAO {
 
-    /** Botón "Reponer". */
     public int reponer(int productoId, int cantidad, String nota) {
         return registrar(productoId, "Entrada", cantidad, nota);
     }
 
-    /** Reponer sin nota (sobrecarga). */
     public int reponer(int productoId, int cantidad) {
         return reponer(productoId, cantidad, "Reposición");
     }
 
-    /** Uso de material. Si no hay suficiente stock, MySQL lo rechaza y sale un mensaje. */
     public int consumir(int productoId, int cantidad, String nota) {
         return registrar(productoId, "Salida", cantidad, nota);
     }
@@ -32,8 +25,21 @@ public class MovimientoStockDAO extends BaseDAO {
     private int registrar(int productoId, String tipo, int cantidad, String nota) {
         exigir(productoId > 0, "Elige un producto.");
         exigir(cantidad > 0, "La cantidad debe ser mayor que cero.");
-        return insertar("INSERT INTO movimientos_stock (producto_id, tipo, cantidad, nota) VALUES (?, ?, ?, ?)",
-                productoId, tipo, cantidad, vacioANull(nota));
+
+        String notaFinal = vacioANull(nota);
+        int idMov = insertar("INSERT INTO movimientos_stock (producto_id, tipo, cantidad, nota) VALUES (?, ?, ?, ?)",
+                productoId, tipo, cantidad, notaFinal);
+
+        if ("Entrada".equalsIgnoreCase(tipo)) {
+            ejecutar("UPDATE productos SET stock_actual = stock_actual + ? WHERE id = ? AND eliminado = 0",
+                    cantidad, productoId);
+        } else if ("Salida".equalsIgnoreCase(tipo)) {
+            int actualizadas = ejecutar("UPDATE productos SET stock_actual = stock_actual - ? "
+                            + "WHERE id = ? AND eliminado = 0 AND stock_actual >= ?",
+                    cantidad, productoId, cantidad);
+            exigir(actualizadas > 0, "Stock insuficiente para registrar la salida.");
+        }
+        return idMov;
     }
 
     public List<MovimientoStock> historial(int productoId, int limite) {

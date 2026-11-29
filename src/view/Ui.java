@@ -237,11 +237,13 @@ public final class Ui {
     }
 
     public static class SearchField extends RoundedPanel {
+        private final JTextField tf;
+
         public SearchField(final String placeholder, int width) {
             super(12, new Color(0xF1, 0xF3, 0xEF), null);
             setLayout(new BorderLayout(8, 0));
             setBorder(new EmptyBorder(7, 12, 7, 12));
-            JTextField tf = new JTextField() {
+            tf = new JTextField() {
                 @Override
                 protected void paintComponent(Graphics g) {
                     super.paintComponent(g);
@@ -265,6 +267,18 @@ public final class Ui {
             add(new JLabel(Icons.of("search", 14, Theme.MUTED)), BorderLayout.WEST);
             add(tf, BorderLayout.CENTER);
             setPreferredSize(new Dimension(width, 34));
+        }
+
+        public String getText() {
+            return tf.getText();
+        }
+
+        public void onChange(Runnable action) {
+            tf.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+                @Override public void insertUpdate(javax.swing.event.DocumentEvent e) { action.run(); }
+                @Override public void removeUpdate(javax.swing.event.DocumentEvent e) { action.run(); }
+                @Override public void changedUpdate(javax.swing.event.DocumentEvent e) { action.run(); }
+            });
         }
     }
 
@@ -327,13 +341,19 @@ public final class Ui {
     }
 
     public static class DataTable extends JPanel {
+        private final String[] headers;
         private final double[] weights;
         private int nextRow = 1;
 
         public DataTable(String[] headers, double[] weights) {
             super(new GridBagLayout());
+            this.headers = headers;
             this.weights = weights;
             setOpaque(false);
+            renderHeaders();
+        }
+
+        private void renderHeaders() {
             for (int c = 0; c < headers.length; c++) {
                 JPanel cell = new JPanel(new GridBagLayout());
                 cell.setBackground(new Color(0xF3, 0xF5, 0xF1));
@@ -344,6 +364,14 @@ public final class Ui {
                 cell.add(label(headers[c], Font.PLAIN, 10, Theme.MUTED), in);
                 add(cell, constraints(c, 0));
             }
+        }
+
+        public void clearRows() {
+            removeAll();
+            nextRow = 1;
+            renderHeaders();
+            revalidate();
+            repaint();
         }
 
         private GridBagConstraints constraints(int col, int row) {

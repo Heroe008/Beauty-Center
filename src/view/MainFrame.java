@@ -1,14 +1,24 @@
 package view;
 
+import dao.CitaDAO;
+import dao.DaoException;
+import dao.ProductoDAO;
+import modelo.ProductoStats;
+
+import javax.imageio.ImageIO;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.io.File;
+import java.io.InputStream;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 public class MainFrame extends JFrame {
+
+    private static final String RUTA_LOGO = "/BeautyCenter/image/logo.png";
 
     private static class NavItem extends JPanel {
         private final JLabel text;
@@ -38,6 +48,12 @@ public class MainFrame extends JFrame {
             });
         }
 
+        void setBadgeText(String badgeText) {
+            badge.setText(badgeText == null ? "" : badgeText);
+            revalidate();
+            repaint();
+        }
+
         void setActive(boolean a) {
             active = a;
             Color fg = a ? Theme.SIDEBAR : new Color(0xD5, 0xE2, 0xDC);
@@ -64,12 +80,18 @@ public class MainFrame extends JFrame {
     private final CardLayout cards = new CardLayout();
     private final JPanel content = new JPanel(cards);
     private final Map<String, NavItem> nav = new LinkedHashMap<>();
+    private final CitaDAO citaDAO = new CitaDAO();
+    private final ProductoDAO productoDAO = new ProductoDAO();
 
     public MainFrame() {
         super("Beauty Center");
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setLayout(new BorderLayout());
-        
+
+        Image appIcon = cargarImagen(RUTA_LOGO);
+        if (appIcon != null) {
+            setIconImage(appIcon);
+        }
 
         add(buildSidebar(), BorderLayout.WEST);
 
@@ -80,28 +102,95 @@ public class MainFrame extends JFrame {
         content.add(new ClientesPage(), "Clientes");
         add(content, BorderLayout.CENTER);
 
+        refrescarBadges();
         show("Resumen");
         setMinimumSize(new Dimension(1100, 680));
-        setSize(1360, 860);
-        setLocationRelativeTo(null);
+        setExtendedState(getExtendedState() | JFrame.MAXIMIZED_BOTH);
     }
 
     private void show(String key) {
+        refrescarBadges();
         cards.show(content, key);
         for (Map.Entry<String, NavItem> e : nav.entrySet()) {
             e.getValue().setActive(e.getKey().equals(key));
         }
     }
-    private static Icon cargarLogo(String ruta, int alto) {
-        java.net.URL url = MainFrame.class.getResource(ruta);
-        if (url == null) {
-            return null; 
+
+    public void refrescarBadges() {
+        int citasCount = 0;
+        int invAlertas = 0;
+
+        try {
+            citasCount = citaDAO.contar("", "Todos");
+        } catch (DaoException ignored) {
         }
-        ImageIcon original = new ImageIcon(url);
-        int ancho = original.getIconWidth() * alto / original.getIconHeight();
+
+        try {
+            ProductoStats st = productoDAO.estadisticas();
+            invAlertas = st.getStockBajo() + st.getAgotados();
+        } catch (DaoException ignored) {
+        }
+
+        NavItem itemCitas = nav.get("Citas");
+        if (itemCitas != null) {
+            itemCitas.setBadgeText(citasCount > 0 ? formatearDosDigitos(citasCount) : null);
+        }
+
+        NavItem itemInv = nav.get("Inventario");
+        if (itemInv != null) {
+            itemInv.setBadgeText(invAlertas > 0 ? formatearDosDigitos(invAlertas) : null);
+        }
+    }
+
+    private static String formatearDosDigitos(int n) {
+        return n < 10 ? String.format("%02d", n) : String.valueOf(n);
+    }
+
+    private static Image cargarImagen(String ruta) {
+        File[] candidatos = {
+                new File("image/logo.png"),
+                new File("image\\logo.png"),
+                new File(ruta),
+                new File(ruta.replaceFirst("^[/\\\\]+", ""))
+        };
+
+        for (int i = 0; i < candidatos.length; i++) {
+            File f = candidatos[i];
+            if (f.exists() && f.isFile()) {
+                try {
+                    Image img = ImageIO.read(f);
+                    if (img != null) {
+                        return img;
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+        }
+
+        try (InputStream is = MainFrame.class.getResourceAsStream(ruta)) {
+            if (is != null) {
+                return ImageIO.read(is);
+            }
+        } catch (Exception ignored) {
+        }
+
+        return null;
+    }
+
+    private static Icon cargarLogo(String ruta, int alto) {
+        Image img = cargarImagen(ruta);
+        if (img == null) {
+            return null;
+        }
+        ImageIcon original = new ImageIcon(img);
+        if (original.getIconWidth() <= 0 || original.getIconHeight() <= 0) {
+            return null;
+        }
+        int ancho = Math.max(1, original.getIconWidth() * alto / original.getIconHeight());
         Image escalada = original.getImage().getScaledInstance(ancho, alto, Image.SCALE_SMOOTH);
         return new ImageIcon(escalada);
     }
+
     private JComponent buildSidebar() {
         JPanel side = new JPanel();
         side.setLayout(new BoxLayout(side, BoxLayout.Y_AXIS));
@@ -110,10 +199,10 @@ public class MainFrame extends JFrame {
         side.setPreferredSize(new Dimension(236, 0));
 
         JLabel logo = new JLabel("<html><div style='line-height:1.05'>Beauty<br>Center</div></html>",
-                cargarLogo("/beauty_center/icon/logo.png", 90), SwingConstants.LEFT);
+                cargarLogo(RUTA_LOGO, 38), SwingConstants.LEFT);
         logo.setFont(Theme.font(Font.BOLD, 22));
         logo.setForeground(Color.WHITE);
-        logo.setIconTextGap(2);
+        logo.setIconTextGap(8);
         logo.setBorder(new EmptyBorder(0, 6, 0, 0));
         logo.setAlignmentX(Component.LEFT_ALIGNMENT);
         side.add(logo);
@@ -123,7 +212,7 @@ public class MainFrame extends JFrame {
         negocio.setLayout(new BorderLayout());
         negocio.setBorder(new EmptyBorder(11, 12, 11, 12));
         negocio.add(Ui.label("Mi negocio", Font.PLAIN, 12, Color.WHITE), BorderLayout.WEST);
-        negocio.add(new JLabel(Icons.of("chevron", 14, new Color(0xB5, 0xC8, 0xBF))), BorderLayout.EAST); 
+        negocio.add(new JLabel(Icons.of("chevron", 14, new Color(0xB5, 0xC8, 0xBF))), BorderLayout.EAST);
         negocio.setAlignmentX(Component.LEFT_ALIGNMENT);
         negocio.setMaximumSize(new Dimension(Integer.MAX_VALUE, negocio.getPreferredSize().height));
         side.add(negocio);
@@ -133,7 +222,7 @@ public class MainFrame extends JFrame {
         opciones.setLayout(new BoxLayout(opciones, BoxLayout.Y_AXIS));
         opciones.setOpaque(false);
         opciones.setAlignmentX(Component.LEFT_ALIGNMENT);
-        opciones.setVisible(true); 
+        opciones.setVisible(true);
 
         JLabel principal = Ui.label("PRINCIPAL", Font.PLAIN, 10, new Color(0x8F, 0xA6, 0x9C));
         principal.setBorder(new EmptyBorder(0, 6, 0, 0));
@@ -142,9 +231,9 @@ public class MainFrame extends JFrame {
         opciones.add(Box.createVerticalStrut(8));
 
         addNav(opciones, "Resumen", "grid", null);
-        addNav(opciones, "Citas", "calendar", "08");
+        addNav(opciones, "Citas", "calendar", null);
         addNav(opciones, "Finanzas", "chart", null);
-        addNav(opciones, "Inventario", "box", "04");
+        addNav(opciones, "Inventario", "box", null);
         addNav(opciones, "Clientes", "users", null);
 
         side.add(opciones);
@@ -160,7 +249,8 @@ public class MainFrame extends JFrame {
             }
         });
 
-        return side;}
+        return side;
+    }
 
     private void addNav(JPanel side, final String key, String icon, String badge) {
         NavItem item = new NavItem(key, icon, badge, () -> show(key));
@@ -174,6 +264,10 @@ public class MainFrame extends JFrame {
     public static void main(String[] args) {
         System.setProperty("awt.useSystemAAFontSettings", "on");
         System.setProperty("swing.aatext", "true");
-        SwingUtilities.invokeLater(() -> new MainFrame().setVisible(true));
+        SwingUtilities.invokeLater(() -> {
+            MainFrame frame = new MainFrame();
+            frame.setExtendedState(frame.getExtendedState() | JFrame.MAXIMIZED_BOTH);
+            frame.setVisible(true);
+        });
     }
 }

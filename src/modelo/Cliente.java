@@ -1,61 +1,45 @@
 package modelo;
 
-import java.time.LocalDate;
-import java.time.LocalDateTime;
+import java.sql.Date;
+import java.sql.Timestamp;
 
-/** Cliente del salón. codigo, visitas, ultimaVisita y estado los calcula la vista vw_clientes. */
 public class Cliente extends Persona {
 
     private String codigo;
     private String telefono;
     private String email;
     private String notas;
-    private LocalDateTime creadoEn;
+    private Date ultimaVisita;
     private int visitas;
-    private LocalDate ultimaVisita;
     private String estado;
-
-    // ---------- Constructores (sobrecargados) ----------
+    private Timestamp creadoEn;
 
     public Cliente() {
     }
 
-    /** Para crear un cliente nuevo (sin id; lo asigna MySQL). */
-    public Cliente(String nombre, String telefono, String email, String notas) {
-        super(0, nombre);
-        this.telefono = telefono;
-        this.email = email;
-        this.notas = notas;
-    }
-
-    /** Con todos los datos (así se arma al leer de la base de datos). */
-    public Cliente(int id, String codigo, String nombre, String telefono, String email, String notas,
-                   LocalDateTime creadoEn, int visitas, LocalDate ultimaVisita, String estado) {
+    public Cliente(int id, String codigo, String nombre, String telefono, String email,
+                   String notas, Date ultimaVisita, int visitas, String estado, Timestamp creadoEn) {
         super(id, nombre);
         this.codigo = codigo;
         this.telefono = telefono;
         this.email = email;
         this.notas = notas;
-        this.creadoEn = creadoEn;
-        this.visitas = visitas;
         this.ultimaVisita = ultimaVisita;
+        this.visitas = visitas;
         this.estado = estado;
+        this.creadoEn = creadoEn;
     }
-
-    // ---------- Polimorfismo ----------
 
     @Override
     public String getTipo() {
         return "Cliente";
     }
 
-    /** Sobrescribe el de Persona para incluir el código (CLI-001). */
     @Override
     public String descripcion() {
-        return codigo == null ? super.descripcion() : codigo + " · " + getNombre();
+        String cod = (codigo != null && !codigo.isBlank()) ? codigo + " · " : "";
+        return cod + getNombre();
     }
-
-    // ---------- Getters y setters ----------
 
     public String getCodigo() {
         return codigo;
@@ -89,12 +73,12 @@ public class Cliente extends Persona {
         this.notas = notas;
     }
 
-    public LocalDateTime getCreadoEn() {
-        return creadoEn;
+    public Date getUltimaVisita() {
+        return ultimaVisita;
     }
 
-    public void setCreadoEn(LocalDateTime creadoEn) {
-        this.creadoEn = creadoEn;
+    public void setUltimaVisita(Date ultimaVisita) {
+        this.ultimaVisita = ultimaVisita;
     }
 
     public int getVisitas() {
@@ -105,19 +89,19 @@ public class Cliente extends Persona {
         this.visitas = visitas;
     }
 
-    public LocalDate getUltimaVisita() {
-        return ultimaVisita;
-    }
-
-    public void setUltimaVisita(LocalDate ultimaVisita) {
-        this.ultimaVisita = ultimaVisita;
-    }
-
     public String getEstado() {
         return estado;
     }
 
     public void setEstado(String estado) {
         this.estado = estado;
+    }
+
+    public Timestamp getCreadoEn() {
+        return creadoEn;
+    }
+
+    public void setCreadoEn(Timestamp creadoEn) {
+        this.creadoEn = creadoEn;
     }
 }
