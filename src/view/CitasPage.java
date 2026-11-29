@@ -11,13 +11,13 @@ import modelo.Servicio;
 
 import javax.swing.*;
 import java.awt.*;
-import java.awt.event.ActionListener;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.Arrays;
 import java.util.List;
+import javax.swing.border.EmptyBorder;
 
 public class CitasPage extends Page {
 
@@ -33,7 +33,7 @@ public class CitasPage extends Page {
     private final Ui.SearchField buscador;
     private final Ui.Badge badgeTotal;
     private final JLabel lblInfoPaginacion;
-    private final JLabel lblClientesReg;
+    private final JLabel lblTotalCitas;
     private final JLabel lblCanceladas;
     private final JLabel lblConfirmadas;
     private final JLabel lblPendientes;
@@ -53,17 +53,17 @@ public class CitasPage extends Page {
         put(Ui.pageHeader("Citas", "calendar", Ui.row(10, exportar, nueva)));
 
         JPanel stats = Ui.transparent(new GridLayout(1, 4, 16, 0));
-        JPanel cardClientes = Ui.miniStat("Clientes registrados", "0", "user", Theme.TEXT);
+        JPanel cardTotalCitas = Ui.miniStat("Total de citas", "0", "calendar", Theme.TEXT);
         JPanel cardCancel = Ui.miniStat("Citas canceladas", "0", "user-x", Theme.RED);
         JPanel cardConf = Ui.miniStat("Citas confirmadas", "0", "user-check", Theme.PRIMARY);
         JPanel cardPend = Ui.miniStat("Citas pendientes", "0", "user-minus", new Color(0xD4, 0xC4, 0x2E));
 
-        lblClientesReg = extraerValorMiniStat(cardClientes);
+        lblTotalCitas = extraerValorMiniStat(cardTotalCitas);
         lblCanceladas = extraerValorMiniStat(cardCancel);
         lblConfirmadas = extraerValorMiniStat(cardConf);
         lblPendientes = extraerValorMiniStat(cardPend);
 
-        stats.add(cardClientes);
+        stats.add(cardTotalCitas);
         stats.add(cardCancel);
         stats.add(cardConf);
         stats.add(cardPend);
@@ -127,15 +127,15 @@ public class CitasPage extends Page {
 
     public void refrescarTodo() {
         try {
-            int totalClientes = clienteDAO.contar();
+            int totalGeneralCitas = citaDAO.contar("", "Todos");
             CitaStats st = citaDAO.estadisticas();
 
-            lblClientesReg.setText(String.valueOf(totalClientes));
+            lblTotalCitas.setText(String.valueOf(totalGeneralCitas));
             lblCanceladas.setText(String.valueOf(st.getCanceladas()));
             lblConfirmadas.setText(String.valueOf(st.getConfirmadas()));
             lblPendientes.setText(String.valueOf(st.getPendientes()));
 
-            lblClientesReg.getParent().repaint();
+            lblTotalCitas.getParent().repaint();
             lblCanceladas.getParent().repaint();
             lblConfirmadas.getParent().repaint();
             lblPendientes.getParent().repaint();
@@ -198,39 +198,66 @@ public class CitasPage extends Page {
     }
 
     private void actualizarBotonesPaginacion() {
-        int totalComp = panelPaginacion.getComponentCount();
-        for (int i = 1; i < totalComp; i++) {
-            Component comp = panelPaginacion.getComponent(i);
-            if (comp instanceof JButton) {
-                final JButton btn = (JButton) comp;
-                String txt = btn.getText();
-                if ("<".equals(txt)) {
-                    btn.setEnabled(paginaActual > 1);
-                    ActionListener[] listeners = btn.getActionListeners();
-                    for (int k = 0; k < listeners.length; k++) {
-                        btn.removeActionListener(listeners[k]);
-                    }
-                    btn.addActionListener(e -> {
-                        if (paginaActual > 1) {
-                            paginaActual--;
-                            cargarTabla();
-                        }
-                    });
-                } else if (">".equals(txt)) {
-                    btn.setEnabled(paginaActual < totalPaginas);
-                    ActionListener[] listeners = btn.getActionListeners();
-                    for (int k = 0; k < listeners.length; k++) {
-                        btn.removeActionListener(listeners[k]);
-                    }
-                    btn.addActionListener(e -> {
-                        if (paginaActual < totalPaginas) {
-                            paginaActual++;
-                            cargarTabla();
-                        }
-                    });
-                }
+        Component eastComp = ((BorderLayout) panelPaginacion.getLayout()).getLayoutComponent(BorderLayout.EAST);
+        JPanel btns = (eastComp instanceof JPanel)
+                ? (JPanel) eastComp
+                : Ui.transparent(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        btns.removeAll();
+
+        JButton btnPrev = new Ui.RoundedButton("<", Theme.MUTED, Color.WHITE, Theme.BG, Theme.BORDER);
+        btnPrev.setFont(Theme.font(Font.PLAIN, 11));
+        btnPrev.setBorder(new EmptyBorder(0, 0, 0, 0));
+        btnPrev.setPreferredSize(new Dimension(30, 28));
+        btnPrev.setEnabled(paginaActual > 1);
+        btnPrev.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        btnPrev.addActionListener(e -> {
+            if (paginaActual > 1) {
+                paginaActual--;
+                cargarTabla();
             }
+        });
+        btns.add(btnPrev);
+
+        for (int p = 1; p <= totalPaginas; p++) {
+            final int numPagina = p;
+            boolean sel = (numPagina == paginaActual);
+            JButton btnNum = new Ui.RoundedButton(
+                    String.valueOf(numPagina),
+                    sel ? Theme.PRIMARY_DARK : Theme.MUTED,
+                    sel ? Theme.HIGHLIGHT : Color.WHITE,
+                    Theme.BG,
+                    Theme.BORDER
+            );
+            btnNum.setFont(Theme.font(sel ? Font.BOLD : Font.PLAIN, 11));
+            btnNum.setBorder(new EmptyBorder(0, 0, 0, 0));
+            btnNum.setPreferredSize(new Dimension(30, 28));
+            btnNum.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            btnNum.addActionListener(e -> {
+                paginaActual = numPagina;
+                cargarTabla();
+            });
+            btns.add(btnNum);
         }
+
+        JButton btnNext = new Ui.RoundedButton(">", Theme.MUTED, Color.WHITE, Theme.BG, Theme.BORDER);
+        btnNext.setFont(Theme.font(Font.PLAIN, 11));
+        btnNext.setBorder(new EmptyBorder(0, 0, 0, 0));
+        btnNext.setPreferredSize(new Dimension(30, 28));
+        btnNext.setEnabled(paginaActual < totalPaginas);
+        btnNext.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        btnNext.addActionListener(e -> {
+            if (paginaActual < totalPaginas) {
+                paginaActual++;
+                cargarTabla();
+            }
+        });
+        btns.add(btnNext);
+
+        panelPaginacion.add(btns, BorderLayout.EAST);
+        btns.revalidate();
+        btns.repaint();
+        panelPaginacion.revalidate();
+        panelPaginacion.repaint();
     }
 
     private void mostrarDetalleCita(Cita ct) {

@@ -1,150 +1,470 @@
 package view;
+
 import javax.swing.*;
+import javax.swing.border.EmptyBorder;
 import java.awt.*;
+import java.text.NumberFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 public class FinanzasPage extends Page {
 
-    public FinanzasPage() {
-        super("Finanzas", false);
+    private static final String[] MESES = {"Jun", "Jul", "Ago", "Sep", "Oct", "Nov"};
+    private static final String[] CATEGORIAS = {"Nómina", "Alquiler", "Productos", "Servicios"};
 
-        JButton nuevo = Ui.primary("+ Nuevo movimiento");
-        put(Ui.pageHeader("Finanzas", null, Ui.row(10, Ui.outline("Exportar"), nuevo)));
+    private final MovimientosPage movimientosPage;
 
-        JPanel stats = Ui.transparent(new GridLayout(1, 4, 16, 0));
-        stats.add(Ui.statCard("Ingresos del mes", "RD$ 128,500", "+12.8 % respecto a octubre",
-                Theme.PRIMARY, null, false, 22));
-        stats.add(Ui.statCard("Gastos del mes", "RD$ 42,800", "33.3 % de los ingresos",
-                Theme.PRIMARY, null, false, 22));
-        stats.add(Ui.statCard("Beneficio neto", "RD$ 85,700", "Margen de beneficio: 66.7 %",
-                Theme.PRIMARY, null, false, 22));
-        stats.add(Ui.statCard("Por cobrar", "RD$ 8,500", "3 pagos pendientes",
-                Theme.AMBER, null, false, 22));
-        put(stats);
-        gap(16);
+    private final double[] ingresosMes = new double[MESES.length];
+    private final double[] gastosMes = new double[MESES.length];
+    private final double[] gastosCat = new double[CATEGORIAS.length];
+    private double totalGastosCat = 0;
 
-        JPanel mid = Ui.transparent(new GridBagLayout());
-        GridBagConstraints gc = new GridBagConstraints();
-        gc.fill = GridBagConstraints.BOTH;
-        gc.weighty = 1;
-        gc.gridx = 0; gc.weightx = 0.62; gc.insets = new Insets(0, 0, 0, 8);
-        mid.add(chartCard(), gc);
-        gc.gridx = 1; gc.weightx = 0.38; gc.insets = new Insets(0, 8, 0, 0);
-        mid.add(categoriasCard(), gc);
-        put(mid);
-        gap(16);
+    private JLabel lblIngresosVal;
+    private JLabel lblIngresosSub;
+    private JLabel lblGastosVal;
+    private JLabel lblGastosSub;
+    private JLabel lblBeneficioVal;
+    private JLabel lblBeneficioSub;
+    private JLabel lblPorCobrarVal;
+    private JLabel lblPorCobrarSub;
+    private JLabel lblTotalCatVal;
 
-        put(movimientosCard());
-    }
+    private final JLabel[] lblCatMonto = new JLabel[CATEGORIAS.length];
+    private final JLabel[] lblCatPct = new JLabel[CATEGORIAS.length];
 
-    private JComponent chartCard() {
-        RoundedPanel c = Ui.card(18);
-        c.setLayout(new BorderLayout(0, 8));
-        JPanel north = Ui.transparent(new GridLayout(2, 1, 0, 8));
-        north.add(Ui.cardHeader(Ui.label("Ingresos y gastos", Font.BOLD, 15, Theme.TEXT),
-                Ui.label("Jun – Nov 2026", Font.PLAIN, 10, Theme.MUTED)));
-        north.add(Ui.row(14, Ui.legend(Theme.PRIMARY, "Ingresos"), Ui.legend(Theme.BAR_LIGHT, "Gastos")));
-        c.add(north, BorderLayout.NORTH);
-        c.add(new Ui.BarChart(
-                new String[]{"Jun", "Jul", "Ago", "Sep", "Oct", "Nov"},
-                new double[]{95, 105, 100, 112, 118, 128.5},
-                new double[]{40, 46, 41, 47, 44, 42.8},
-                150, new String[]{"0", "50 mil", "100 mil", "150 mil"}), BorderLayout.CENTER);
-        return c;
-    }
+    private BarChartPanel barChartPanel;
+    private CategoryBarPanel categoryBarPanel;
 
-    private static class SegmentBar extends JComponent {
-        private final double[] parts;
-        private final Color[] colors;
+    private static class BarChartPanel extends JPanel {
+        private final double[] ingresos;
+        private final double[] gastos;
 
-        SegmentBar(double[] parts, Color[] colors) {
-            this.parts = parts;
-            this.colors = colors;
-            setPreferredSize(new Dimension(100, 8));
+        BarChartPanel(double[] ingresos, double[] gastos) {
+            this.ingresos = ingresos;
+            this.gastos = gastos;
+            setOpaque(false);
+            setPreferredSize(new Dimension(0, 235));
         }
 
         @Override
         protected void paintComponent(Graphics g) {
+            super.paintComponent(g);
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            double total = 0;
-            for (double p : parts) total += p;
-            int gap = 3;
-            int usable = getWidth() - gap * (parts.length - 1);
-            int x = 0;
-            for (int i = 0; i < parts.length; i++) {
-                int w = (int) Math.round(usable * parts[i] / total);
-                g2.setColor(colors[i]);
-                g2.fillRoundRect(x, 0, w, getHeight(), 8, 8);
-                x += w + gap;
+
+            int w = getWidth();
+            int h = getHeight();
+            int left = 52;
+            int right = 16;
+            int top = 14;
+            int bottom = 30;
+            int chartW = Math.max(100, w - left - right);
+            int chartH = Math.max(80, h - top - bottom);
+
+            double maxDato = 10000;
+            for (int i = 0; i < MESES.length; i++) {
+                maxDato = Math.max(maxDato, Math.max(ingresos[i], gastos[i]));
+            }
+            double maxVal = Math.max(10000.0, Math.ceil(maxDato / 5000.0) * 5000.0);
+
+            g2.setFont(Theme.font(Font.PLAIN, 11));
+            int pasos = 3;
+            for (int i = 0; i <= pasos; i++) {
+                double val = (maxVal / pasos) * i;
+                int y = top + chartH - (int) Math.round((val / maxVal) * chartH);
+                g2.setColor(new Color(0xEB, 0xF0, 0xEC));
+                g2.drawLine(left, y, left + chartW, y);
+
+                String etiq = val == 0 ? "0" : formatMil(val);
+                g2.setColor(Theme.MUTED);
+                FontMetrics fm = g2.getFontMetrics();
+                g2.drawString(etiq, left - fm.stringWidth(etiq) - 8, y + fm.getAscent() / 2 - 1);
+            }
+
+            int groupCount = MESES.length;
+            int slotW = chartW / groupCount;
+            int barW = Math.max(12, Math.min(26, slotW / 4));
+            int gap = Math.max(4, barW / 4);
+
+            for (int i = 0; i < groupCount; i++) {
+                int centerX = left + i * slotW + slotW / 2;
+                int xIngreso = centerX - gap / 2 - barW;
+                int xGasto = centerX + gap / 2;
+
+                int hIngreso = (int) Math.round((ingresos[i] / maxVal) * chartH);
+                int yIngreso = top + chartH - hIngreso;
+                g2.setColor(Theme.PRIMARY_DARK);
+                g2.fillRoundRect(xIngreso, yIngreso, barW, hIngreso, 6, 6);
+
+                int hGasto = (int) Math.round((gastos[i] / maxVal) * chartH);
+                int yGasto = top + chartH - hGasto;
+                g2.setColor(Theme.NAV_ACTIVE);
+                g2.fillRoundRect(xGasto, yGasto, barW, hGasto, 6, 6);
+
+                g2.setColor(Theme.MUTED);
+                FontMetrics fm = g2.getFontMetrics();
+                g2.drawString(MESES[i], centerX - fm.stringWidth(MESES[i]) / 2, top + chartH + 20);
+            }
+
+            g2.dispose();
+        }
+
+        private static String formatMil(double val) {
+            double k = val / 1000.0;
+            if (Math.abs(k - Math.round(k)) < 0.05) {
+                return Math.round(k) + " mil";
+            }
+            return String.format(Locale.US, "%.1f mil", k);
+        }
+    }
+
+    private static class CategoryBarPanel extends JPanel {
+        private final double[] valores;
+        private double total;
+
+        CategoryBarPanel(double[] valores) {
+            this.valores = valores;
+            setOpaque(false);
+            setPreferredSize(new Dimension(240, 10));
+            setMinimumSize(new Dimension(120, 10));
+            setMaximumSize(new Dimension(Integer.MAX_VALUE, 10));
+        }
+
+        void setTotal(double total) {
+            this.total = total;
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            super.paintComponent(g);
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+
+            int w = getWidth();
+            int h = 8;
+            int y = 1;
+            Color[] cols = {
+                    Theme.PRIMARY_DARK,
+                    new Color(0x6E, 0x9F, 0x87),
+                    Theme.NAV_ACTIVE,
+                    new Color(0xD8, 0xE2, 0xDC)
+            };
+
+            g2.setColor(new Color(0xEE, 0xF2, 0xEF));
+            g2.fillRoundRect(0, y, w, h, 8, 8);
+
+            if (total > 0) {
+                int curX = 0;
+                for (int i = 0; i < valores.length; i++) {
+                    int segW = (int) Math.round((valores[i] / total) * w);
+                    if (i == valores.length - 1) {
+                        segW = Math.max(0, w - curX);
+                    }
+                    if (segW > 0) {
+                        g2.setColor(cols[i]);
+                        g2.fillRect(curX, y, segW, h);
+                        curX += segW;
+                    }
+                }
             }
             g2.dispose();
         }
     }
 
-    private JComponent categoriasCard() {
-        RoundedPanel c = Ui.card(18);
-        c.setLayout(new BorderLayout(0, 14));
-
-        JPanel north = Ui.transparent(new GridLayout(2, 1, 0, 4));
-        north.add(Ui.label("Gastos por categoría", Font.BOLD, 15, Theme.TEXT));
-        north.add(Ui.label("<html><b style='font-size:18px'>RD$ 42,800</b> &nbsp;<span style='color:"
-                + Theme.hex(Theme.MUTED) + "'>este mes</span></html>", Font.PLAIN, 11, Theme.TEXT));
-        c.add(north, BorderLayout.NORTH);
-
-        Color[] cols = {Theme.PRIMARY_DARK, new Color(0x6E, 0x9B, 0x7B), new Color(0xD3, 0xE6, 0xA4), new Color(0xE3, 0xE7, 0xE0)};
-        String[] nombres = {"Nómina", "Alquiler", "Productos", "Servicios"};
-        String[] montos = {"RD$ 24,000", "RD$ 10,000", "RD$ 6,000", "RD$ 2,800"};
-        String[] pct = {"56.1 %", "23.4 %", "14.0 %", "6.5 %"};
-        double[] valores = {24000, 10000, 6000, 2800};
-
-        JPanel center = Ui.transparent(new BorderLayout(0, 12));
-        center.add(new SegmentBar(valores, cols), BorderLayout.NORTH);
-        JPanel list = Ui.transparent(new GridLayout(0, 1, 0, 6));
-        for (int i = 0; i < nombres.length; i++) {
-            JPanel r = Ui.transparent(new BorderLayout());
-            r.add(Ui.legend(cols[i], nombres[i]), BorderLayout.WEST);
-            r.add(Ui.label(montos[i] + "   " + pct[i], Font.PLAIN, 11, Theme.TEXT), BorderLayout.EAST);
-            list.add(r);
-        }
-        center.add(list, BorderLayout.CENTER);
-        c.add(center, BorderLayout.CENTER);
-        return c;
+    public FinanzasPage() {
+        this(null);
     }
 
-    private JComponent movimientosCard() {
-        RoundedPanel c = Ui.card(18);
-        c.setLayout(new BorderLayout(0, 12));
+    public FinanzasPage(MovimientosPage movimientosPage) {
+        super("Finanzas", false);
+        this.movimientosPage = movimientosPage;
 
-        JButton mes = Ui.outline("Noviembre");
-        mes.setFont(Theme.font(Font.PLAIN, 12));
-        mes.setIcon(Icons.of("chevron", 12, Theme.MUTED));
-        mes.setHorizontalTextPosition(SwingConstants.LEFT);
+        JButton btnMovimientos = Ui.outline("Ver movimientos");
+        btnMovimientos.addActionListener(e -> {
+            Container parent = SwingUtilities.getAncestorOfClass(JPanel.class, this);
+            if (parent != null && parent.getLayout() instanceof CardLayout) {
+                ((CardLayout) parent.getLayout()).show(parent, "Movimientos");
+            }
+        });
 
-        JPanel north = Ui.transparent(new GridLayout(2, 1, 0, 10));
-        north.add(Ui.cardHeader(
-                Ui.row(10, Ui.label("Últimos movimientos", Font.BOLD, 15, Theme.TEXT),
-                        Ui.badge("48 movimientos", Theme.BG, Theme.MUTED)),
-                Ui.row(10, new Ui.SearchField("Buscar movimiento...", 240), mes)));
-        north.add(Ui.tabs("Todos (48)", "Ingresos (36)", "Gastos (12)", "Por cobrar (3)"));
-        c.add(north, BorderLayout.NORTH);
+        put(Ui.pageHeader("Finanzas", "chart", Ui.row(10, btnMovimientos)));
+        put(buildKpiRow());
+        gap(16);
+        put(buildChartsRow());
 
-        Ui.DataTable t = new Ui.DataTable(
-                new String[]{"CONCEPTO", "FECHA", "MÉTODO DE PAGO", "IMPORTE", "ESTADO", "ACCIÓN"},
-                new double[]{2.4, 1.2, 1.4, 1.2, 1.0, 1.2});
-        t.addRow(Ui.twoLine("Limpieza facial · María González", "MOV-048"), "19 nov 2026", "Tarjeta",
-                Ui.label("+ RD$ 2,500", Font.BOLD, 12, Theme.PRIMARY), Ui.estado("Cobrado"),
-                Ui.action("Ver detalle →", null));
-        t.addRow(Ui.twoLine("Compra de productos · Beauty Pro", "MOV-047"), "19 nov 2026", "Transferencia",
-                Ui.label("− RD$ 6,000", Font.BOLD, 12, Theme.RED), Ui.estado("Pagado"),
-                Ui.action("Ver detalle →", null));
-        t.addRow(Ui.twoLine("Masaje relajante · Carlos Ramírez", "MOV-046"), "18 nov 2026", "Efectivo",
-                Ui.label("+ RD$ 1,800", Font.BOLD, 12, Theme.PRIMARY), Ui.estado("Cobrado"),
-                Ui.action("Ver detalle →", null));
-        t.addRow(Ui.twoLine("Tratamiento facial · Ana Martínez", "MOV-045"), "17 nov 2026", "Transferencia",
-                Ui.label("RD$ 3,500", Font.BOLD, 12, Theme.TEXT), Ui.estado("Pendiente"),
-                Ui.action("Registrar pago →", null));
-        c.add(t, BorderLayout.CENTER);
-        c.add(Ui.pager("Mostrando 1-4 de 48 movimientos", "<", "1", "2", "3", "...", "12", ">"), BorderLayout.SOUTH);
-        return c;
+        refrescarEstadisticas();
+    }
+
+    public void refrescarEstadisticas() {
+        for (int i = 0; i < MESES.length; i++) {
+            ingresosMes[i] = 0;
+            gastosMes[i] = 0;
+        }
+        for (int i = 0; i < CATEGORIAS.length; i++) {
+            gastosCat[i] = 0;
+        }
+        totalGastosCat = 0;
+
+        double ingresosNov = 0;
+        double ingresosOct = 0;
+        double gastosNov = 0;
+        double porCobrarTotal = 0;
+        int pendientesCount = 0;
+
+        Map<String, Integer> indiceMes = new LinkedHashMap<>();
+        for (int i = 0; i < MESES.length; i++) {
+            indiceMes.put(MESES[i].toLowerCase(), i);
+        }
+
+        List<MovimientosPage.MovimientoRegistro> lista =
+                movimientosPage != null ? movimientosPage.getMovimientos() : List.of();
+
+        for (MovimientosPage.MovimientoRegistro m : lista) {
+            double absMonto = Math.abs(m.importe);
+            String mesKey = m.mes == null ? "" : m.mes.trim().toLowerCase();
+            if (mesKey.length() > 3) {
+                mesKey = mesKey.substring(0, 3);
+            }
+            Integer idxMes = indiceMes.get(mesKey);
+
+            if ("Ingreso".equalsIgnoreCase(m.tipo)) {
+                if (idxMes != null) {
+                    ingresosMes[idxMes] += absMonto;
+                }
+                if ("nov".equals(mesKey)) {
+                    ingresosNov += absMonto;
+                } else if ("oct".equals(mesKey)) {
+                    ingresosOct += absMonto;
+                }
+            } else if ("Gasto".equalsIgnoreCase(m.tipo)) {
+                if (idxMes != null) {
+                    gastosMes[idxMes] += absMonto;
+                }
+                if ("nov".equals(mesKey)) {
+                    gastosNov += absMonto;
+                }
+                if ("nov".equals(mesKey) || idxMes == null) {
+                    totalGastosCat += absMonto;
+                    int catIdx = resolverCategoria(m.categoria);
+                    gastosCat[catIdx] += absMonto;
+                }
+            } else if ("Por cobrar".equalsIgnoreCase(m.tipo)) {
+                if ("Pendiente".equalsIgnoreCase(m.estado)) {
+                    porCobrarTotal += absMonto;
+                    pendientesCount++;
+                }
+            }
+        }
+
+        double beneficioNeto = ingresosNov - gastosNov;
+        double pctGastos = ingresosNov > 0 ? (gastosNov / ingresosNov) * 100.0 : 0.0;
+        double margenBeneficio = ingresosNov > 0 ? (beneficioNeto / ingresosNov) * 100.0 : 0.0;
+
+        NumberFormat nf = NumberFormat.getNumberInstance(Locale.US);
+        nf.setMaximumFractionDigits(0);
+
+        lblIngresosVal.setText("RD$ " + nf.format(Math.round(ingresosNov)));
+        if (ingresosOct > 0) {
+            double diffPct = ((ingresosNov - ingresosOct) / ingresosOct) * 100.0;
+            String signo = diffPct >= 0 ? "+" : "";
+            lblIngresosSub.setText(String.format(Locale.US, "%s%.1f %% respecto a octubre", signo, diffPct));
+        } else {
+            lblIngresosSub.setText("Movimientos registrados este mes");
+        }
+
+        lblGastosVal.setText("RD$ " + nf.format(Math.round(gastosNov)));
+        lblGastosSub.setText(String.format(Locale.US, "%.1f %% de los ingresos", pctGastos));
+
+        lblBeneficioVal.setText("RD$ " + nf.format(Math.round(beneficioNeto)));
+        lblBeneficioSub.setText(String.format(Locale.US, "Margen de beneficio: %.1f %%", margenBeneficio));
+
+        lblPorCobrarVal.setText("RD$ " + nf.format(Math.round(porCobrarTotal)));
+        lblPorCobrarSub.setText(pendientesCount + (pendientesCount == 1 ? " pago pendiente" : " pagos pendientes"));
+
+        lblTotalCatVal.setText("RD$ " + nf.format(Math.round(totalGastosCat)));
+        if (categoryBarPanel != null) {
+            categoryBarPanel.setTotal(totalGastosCat);
+            categoryBarPanel.repaint();
+        }
+
+        for (int i = 0; i < CATEGORIAS.length; i++) {
+            double pct = totalGastosCat > 0 ? (gastosCat[i] / totalGastosCat) * 100.0 : 0.0;
+            lblCatMonto[i].setText("RD$ " + nf.format(Math.round(gastosCat[i])));
+            lblCatPct[i].setText(String.format(Locale.US, "%.1f %%", pct));
+        }
+
+        if (barChartPanel != null) {
+            barChartPanel.repaint();
+        }
+    }
+
+    private static int resolverCategoria(String categoria) {
+        if (categoria == null) return 3;
+        String c = categoria.trim().toLowerCase();
+        if (c.contains("nomina") || c.contains("nómina")) return 0;
+        if (c.contains("alquiler")) return 1;
+        if (c.contains("producto")) return 2;
+        return 3;
+    }
+
+    private JComponent buildKpiRow() {
+        JPanel grid = Ui.transparent(new GridLayout(1, 4, 16, 0));
+
+        lblIngresosVal = Ui.label("RD$ 0", Font.BOLD, 24, Theme.TEXT);
+        lblIngresosSub = Ui.label("", Font.PLAIN, 12, Theme.PRIMARY_DARK);
+        grid.add(kpiCard("Ingresos del mes", lblIngresosVal, lblIngresosSub));
+
+        lblGastosVal = Ui.label("RD$ 0", Font.BOLD, 24, Theme.TEXT);
+        lblGastosSub = Ui.label("", Font.PLAIN, 12, Theme.PRIMARY_DARK);
+        grid.add(kpiCard("Gastos del mes", lblGastosVal, lblGastosSub));
+
+        lblBeneficioVal = Ui.label("RD$ 0", Font.BOLD, 24, Theme.TEXT);
+        lblBeneficioSub = Ui.label("", Font.PLAIN, 12, Theme.PRIMARY_DARK);
+        grid.add(kpiCard("Beneficio neto", lblBeneficioVal, lblBeneficioSub));
+
+        lblPorCobrarVal = Ui.label("RD$ 0", Font.BOLD, 24, Theme.TEXT);
+        lblPorCobrarSub = Ui.label("", Font.PLAIN, 12, new Color(0xC6, 0x7A, 0x16));
+        grid.add(kpiCard("Por cobrar", lblPorCobrarVal, lblPorCobrarSub));
+
+        return grid;
+    }
+
+    private JComponent kpiCard(String label, JLabel valueLabel, JLabel subLabel) {
+        RoundedPanel card = Ui.card(18);
+        card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
+        card.setBorder(new EmptyBorder(16, 18, 16, 18));
+
+        JLabel lTop = Ui.label(label, Font.PLAIN, 12, Theme.MUTED);
+        lTop.setAlignmentX(Component.LEFT_ALIGNMENT);
+        valueLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        subLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        card.add(lTop);
+        card.add(Box.createVerticalStrut(8));
+        card.add(valueLabel);
+        card.add(Box.createVerticalStrut(8));
+        card.add(subLabel);
+        return card;
+    }
+
+    private JComponent buildChartsRow() {
+        JPanel row = Ui.transparent(new GridBagLayout());
+
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.gridy = 0;
+        gbc.fill = GridBagConstraints.BOTH;
+        gbc.weighty = 1.0;
+
+        RoundedPanel chartCard = Ui.card(18);
+        chartCard.setLayout(new BorderLayout(0, 12));
+        chartCard.setBorder(new EmptyBorder(18, 20, 18, 20));
+
+        JPanel chartHead = Ui.transparent(new BorderLayout());
+        JPanel leftHead = Ui.transparent(new FlowLayout(FlowLayout.LEFT, 12, 0));
+        leftHead.add(Ui.label("Ingresos y gastos", Font.BOLD, 15, Theme.TEXT));
+        leftHead.add(legendDot("Ingresos", Theme.PRIMARY_DARK));
+        leftHead.add(legendDot("Gastos", Theme.NAV_ACTIVE));
+
+        chartHead.add(leftHead, BorderLayout.WEST);
+        chartHead.add(Ui.label("Jun – Nov 2026", Font.PLAIN, 12, Theme.MUTED), BorderLayout.EAST);
+
+        barChartPanel = new BarChartPanel(ingresosMes, gastosMes);
+        chartCard.add(chartHead, BorderLayout.NORTH);
+        chartCard.add(barChartPanel, BorderLayout.CENTER);
+
+        RoundedPanel catCard = Ui.card(18);
+        catCard.setLayout(new BorderLayout(0, 12));
+        catCard.setBorder(new EmptyBorder(18, 20, 18, 20));
+
+        JPanel catTop = new JPanel();
+        catTop.setLayout(new BoxLayout(catTop, BoxLayout.Y_AXIS));
+        catTop.setOpaque(false);
+
+        JLabel catTitle = Ui.label("Gastos por categoría", Font.BOLD, 15, Theme.TEXT);
+        catTitle.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        JPanel totalRow = Ui.transparent(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        totalRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+        totalRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 32));
+        lblTotalCatVal = Ui.label("RD$ 0", Font.BOLD, 22, Theme.TEXT);
+        totalRow.add(lblTotalCatVal);
+        totalRow.add(Ui.label("este mes", Font.PLAIN, 12, Theme.MUTED));
+
+        categoryBarPanel = new CategoryBarPanel(gastosCat);
+        categoryBarPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        catTop.add(catTitle);
+        catTop.add(Box.createVerticalStrut(8));
+        catTop.add(totalRow);
+        catTop.add(Box.createVerticalStrut(6));
+        catTop.add(categoryBarPanel);
+
+        JPanel catList = new JPanel();
+        catList.setLayout(new BoxLayout(catList, BoxLayout.Y_AXIS));
+        catList.setOpaque(false);
+
+        Color[] dotColors = {
+                Theme.PRIMARY_DARK,
+                new Color(0x6E, 0x9F, 0x87),
+                Theme.NAV_ACTIVE,
+                new Color(0xC5, 0xD1, 0xCA)
+        };
+
+        for (int i = 0; i < CATEGORIAS.length; i++) {
+            lblCatMonto[i] = Ui.label("RD$ 0", Font.BOLD, 13, Theme.TEXT);
+            lblCatPct[i] = Ui.label("0.0 %", Font.PLAIN, 12, Theme.MUTED);
+            catList.add(categoryRow(CATEGORIAS[i], lblCatMonto[i], lblCatPct[i], dotColors[i]));
+            if (i < CATEGORIAS.length - 1) {
+                catList.add(Box.createVerticalStrut(10));
+            }
+        }
+
+        catCard.add(catTop, BorderLayout.NORTH);
+        catCard.add(catList, BorderLayout.CENTER);
+
+        gbc.gridx = 0;
+        gbc.weightx = 0.63;
+        gbc.insets = new Insets(0, 0, 0, 16);
+        row.add(chartCard, gbc);
+
+        gbc.gridx = 1;
+        gbc.weightx = 0.37;
+        gbc.insets = new Insets(0, 0, 0, 0);
+        row.add(catCard, gbc);
+
+        return row;
+    }
+
+    private JComponent legendDot(String text, Color color) {
+        JPanel p = Ui.transparent(new FlowLayout(FlowLayout.LEFT, 5, 0));
+        JLabel dot = new JLabel("●");
+        dot.setForeground(color);
+        dot.setFont(Theme.font(Font.PLAIN, 11));
+        p.add(dot);
+        p.add(Ui.label(text, Font.PLAIN, 12, Theme.MUTED));
+        return p;
+    }
+
+    private JComponent categoryRow(String name, JLabel montoLabel, JLabel pctLabel, Color dotColor) {
+        JPanel row = Ui.transparent(new BorderLayout());
+        row.setAlignmentX(Component.LEFT_ALIGNMENT);
+        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 24));
+
+        JPanel left = Ui.transparent(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        JLabel dot = new JLabel("●");
+        dot.setForeground(dotColor);
+        dot.setFont(Theme.font(Font.PLAIN, 10));
+        left.add(dot);
+        left.add(Ui.label(name, Font.PLAIN, 13, Theme.TEXT));
+
+        JPanel right = Ui.transparent(new FlowLayout(FlowLayout.RIGHT, 12, 0));
+        right.add(montoLabel);
+        right.add(pctLabel);
+
+        row.add(left, BorderLayout.WEST);
+        row.add(right, BorderLayout.EAST);
+        return row;
     }
 }

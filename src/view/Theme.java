@@ -3,9 +3,11 @@ package view;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.GraphicsEnvironment;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
+import java.awt.font.TextAttribute;
+import java.io.File;
+import java.io.InputStream;
+import java.util.HashMap;
+import java.util.Map;
 
 public final class Theme {
     private Theme() {}
@@ -29,22 +31,57 @@ public final class Theme {
     public static final Color RED          = new Color(0xC0, 0x39, 0x2B);
     public static final Color RED_BG       = new Color(0xFB, 0xE4, 0xE1);
 
-    private static final String FAMILY = pickFamily();
+    private static final String NOMBRE_FUENTE = "CreatoDisplay-Medium.otf";
+    private static final Font BASE_FONT = cargarFuente();
 
-    private static String pickFamily() {
-        List<String> preferidas = List.of("Inter", "Segoe UI", "SF Pro Text", "Helvetica Neue", "Arial");
-        Set<String> disponibles = new HashSet<>(
-                List.of(GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames()));
-        for (String f : preferidas) {
-            if (disponibles.contains(f)) {
-                return f;
+    private static Font registrar(Font f) {
+        if (f != null) {
+            GraphicsEnvironment.getLocalGraphicsEnvironment().registerFont(f);
+            System.out.println("Fuente cargada: " + f.getFontName() + " | Familia: " + f.getFamily());
+        }
+        return f;
+    }
+
+    private static Font cargarFuente() {
+        String[] rutasRecurso = {
+                "/fonts/" + NOMBRE_FUENTE,
+                "/BeautyCenter/fonts/" + NOMBRE_FUENTE,
+                NOMBRE_FUENTE
+        };
+        for (String ruta : rutasRecurso) {
+            try (InputStream is = Theme.class.getResourceAsStream(ruta)) {
+                if (is != null) {
+                    return registrar(Font.createFont(Font.TRUETYPE_FONT, is));
+                }
+            } catch (Exception ignored) {
             }
         }
-        return Font.SANS_SERIF;
+
+        File[] rutasRelativas = {
+                new File("fonts/" + NOMBRE_FUENTE),
+                new File("BeautyCenter/fonts/" + NOMBRE_FUENTE),
+                new File("../fonts/" + NOMBRE_FUENTE),
+                new File(NOMBRE_FUENTE)
+        };
+        for (File f : rutasRelativas) {
+            if (f.exists() && f.isFile()) {
+                try {
+                    return registrar(Font.createFont(Font.TRUETYPE_FONT, f));
+                } catch (Exception ignored) {
+                }
+            }
+        }
+
+        Font fallback = new Font("Segoe UI", Font.PLAIN, 12);
+        System.out.println("No se encontró " + NOMBRE_FUENTE + ", usando: " + fallback.getFamily());
+        return fallback;
     }
 
     public static Font font(int style, int size) {
-        return new Font(FAMILY, style, size);
+        Font derivada = BASE_FONT.deriveFont(style, (float) size);
+        Map<TextAttribute, Object> attrs = new HashMap<>();
+        attrs.put(TextAttribute.TRACKING, 0.05f);
+        return derivada.deriveFont(attrs);
     }
 
     public static String hex(Color c) {

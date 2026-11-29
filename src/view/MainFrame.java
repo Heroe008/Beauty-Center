@@ -11,6 +11,7 @@ import javax.swing.border.EmptyBorder;
 import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.InputStream;
 import java.util.LinkedHashMap;
@@ -33,12 +34,13 @@ public class MainFrame extends JFrame {
             setBorder(new EmptyBorder(10, 12, 10, 12));
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 
-            text = Ui.label(title, Font.PLAIN, 13, new Color(0xD5, 0xE2, 0xDC));
-            text.setIcon(Icons.of(icon, 16, new Color(0xD5, 0xE2, 0xDC)));
+            Color baseFg = new Color(0xD5, 0xE2, 0xDC);
+            text = Ui.label(title, Font.PLAIN, 13, baseFg);
+            text.setIcon(iconoMenu(icon, 17, baseFg));
             text.setIconTextGap(10);
             add(text, BorderLayout.CENTER);
 
-            badge = Ui.label(badgeText == null ? "" : badgeText, Font.BOLD, 10, Theme.NAV_ACTIVE);
+            badge = Ui.label(badgeText == null ? "" : badgeText, Font.BOLD, 11, Theme.NAV_ACTIVE);
             add(badge, BorderLayout.EAST);
 
             addMouseListener(new MouseAdapter() {
@@ -59,7 +61,7 @@ public class MainFrame extends JFrame {
             Color fg = a ? Theme.SIDEBAR : new Color(0xD5, 0xE2, 0xDC);
             text.setForeground(fg);
             text.setFont(Theme.font(a ? Font.BOLD : Font.PLAIN, 13));
-            text.setIcon(Icons.of(icon, 16, fg));
+            text.setIcon(iconoMenu(icon, 17, fg));
             badge.setForeground(a ? Theme.PRIMARY_DARK : Theme.NAV_ACTIVE);
             repaint();
         }
@@ -77,11 +79,54 @@ public class MainFrame extends JFrame {
         }
     }
 
+    public static Icon iconoMenu(String name, int size, Color color) {
+        if ("movimientos".equalsIgnoreCase(name) || "list".equalsIgnoreCase(name)) {
+            return crearIconoMovimientos(size, color);
+        }
+        Icon ic = null;
+        try {
+            ic = Icons.of(name, size, color);
+        } catch (Exception ignored) {
+        }
+        return ic != null ? ic : crearIconoMovimientos(size, color);
+    }
+
+    private static Icon crearIconoMovimientos(int size, Color color) {
+        BufferedImage img = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g2 = img.createGraphics();
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g2.setColor(color);
+        g2.setStroke(new BasicStroke(1.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+
+        int pad = 2;
+        int w = size - pad * 2;
+        int h = size - pad * 2;
+        g2.drawRoundRect(pad, pad, w, h, 4, 4);
+
+        int xLeft = pad + 4;
+        int xRight = pad + w - 4;
+        int yTop = pad + h / 3 + 1;
+        int yBot = pad + (2 * h) / 3 - 1;
+
+        g2.drawLine(xLeft, yTop, xRight, yTop);
+        g2.drawLine(xRight - 2, yTop - 2, xRight, yTop);
+        g2.drawLine(xRight - 2, yTop + 2, xRight, yTop);
+
+        g2.drawLine(xRight, yBot, xLeft, yBot);
+        g2.drawLine(xLeft + 2, yBot - 2, xLeft, yBot);
+        g2.drawLine(xLeft + 2, yBot + 2, xLeft, yBot);
+
+        g2.dispose();
+        return new ImageIcon(img);
+    }
+
     private final CardLayout cards = new CardLayout();
     private final JPanel content = new JPanel(cards);
     private final Map<String, NavItem> nav = new LinkedHashMap<>();
     private final CitaDAO citaDAO = new CitaDAO();
     private final ProductoDAO productoDAO = new ProductoDAO();
+    private final MovimientosPage movimientosPage = new MovimientosPage();
+    private final FinanzasPage finanzasPage = new FinanzasPage(movimientosPage);
 
     public MainFrame() {
         super("Beauty Center");
@@ -95,10 +140,13 @@ public class MainFrame extends JFrame {
 
         add(buildSidebar(), BorderLayout.WEST);
 
+        movimientosPage.setOnCambio(() -> finanzasPage.refrescarEstadisticas());
+
         content.add(new ResumenPage(), "Resumen");
         content.add(new CitasPage(), "Citas");
-        content.add(new FinanzasPage(), "Finanzas");
-        content.add(new InventarioPage(), "Inventario");
+        content.add(finanzasPage, "Finanzas");
+        content.add(movimientosPage, "Movimientos");
+        content.add(new InventarioPage(this), "Inventario");
         content.add(new ClientesPage(), "Clientes");
         add(content, BorderLayout.CENTER);
 
@@ -110,6 +158,9 @@ public class MainFrame extends JFrame {
 
     private void show(String key) {
         refrescarBadges();
+        if ("Finanzas".equals(key)) {
+            finanzasPage.refrescarEstadisticas();
+        }
         cards.show(content, key);
         for (Map.Entry<String, NavItem> e : nav.entrySet()) {
             e.getValue().setActive(e.getKey().equals(key));
@@ -195,59 +246,33 @@ public class MainFrame extends JFrame {
         JPanel side = new JPanel();
         side.setLayout(new BoxLayout(side, BoxLayout.Y_AXIS));
         side.setBackground(Theme.SIDEBAR);
-        side.setBorder(new EmptyBorder(22, 12, 16, 12));
-        side.setPreferredSize(new Dimension(236, 0));
+        side.setBorder(new EmptyBorder(26, 12, 16, 12));
+        side.setPreferredSize(new Dimension(252, 0));
 
         JLabel logo = new JLabel("<html><div style='line-height:1.05'>Beauty<br>Center</div></html>",
-                cargarLogo(RUTA_LOGO, 38), SwingConstants.LEFT);
-        logo.setFont(Theme.font(Font.BOLD, 22));
+                cargarLogo(RUTA_LOGO, 54), SwingConstants.LEFT);
+        logo.setFont(Theme.font(Font.BOLD, 28));
         logo.setForeground(Color.WHITE);
-        logo.setIconTextGap(8);
-        logo.setBorder(new EmptyBorder(0, 6, 0, 0));
+        logo.setIconTextGap(11);
+        logo.setBorder(new EmptyBorder(0, 4, 0, 0));
         logo.setAlignmentX(Component.LEFT_ALIGNMENT);
         side.add(logo);
-        side.add(Box.createVerticalStrut(22));
+        side.add(Box.createVerticalStrut(28));
 
-        RoundedPanel negocio = new RoundedPanel(12, Theme.SIDEBAR_SOFT, null);
-        negocio.setLayout(new BorderLayout());
-        negocio.setBorder(new EmptyBorder(11, 12, 11, 12));
-        negocio.add(Ui.label("Mi negocio", Font.PLAIN, 12, Color.WHITE), BorderLayout.WEST);
-        negocio.add(new JLabel(Icons.of("chevron", 14, new Color(0xB5, 0xC8, 0xBF))), BorderLayout.EAST);
-        negocio.setAlignmentX(Component.LEFT_ALIGNMENT);
-        negocio.setMaximumSize(new Dimension(Integer.MAX_VALUE, negocio.getPreferredSize().height));
-        side.add(negocio);
-        side.add(Box.createVerticalStrut(20));
-
-        JPanel opciones = new JPanel();
-        opciones.setLayout(new BoxLayout(opciones, BoxLayout.Y_AXIS));
-        opciones.setOpaque(false);
-        opciones.setAlignmentX(Component.LEFT_ALIGNMENT);
-        opciones.setVisible(true);
-
-        JLabel principal = Ui.label("PRINCIPAL", Font.PLAIN, 10, new Color(0x8F, 0xA6, 0x9C));
+        JLabel principal = Ui.label("PRINCIPAL", Font.BOLD, 11, new Color(0x8F, 0xA6, 0x9C));
         principal.setBorder(new EmptyBorder(0, 6, 0, 0));
         principal.setAlignmentX(Component.LEFT_ALIGNMENT);
-        opciones.add(principal);
-        opciones.add(Box.createVerticalStrut(8));
+        side.add(principal);
+        side.add(Box.createVerticalStrut(10));
 
-        addNav(opciones, "Resumen", "grid", null);
-        addNav(opciones, "Citas", "calendar", null);
-        addNav(opciones, "Finanzas", "chart", null);
-        addNav(opciones, "Inventario", "box", null);
-        addNav(opciones, "Clientes", "users", null);
+        addNav(side, "Resumen", "grid", null);
+        addNav(side, "Citas", "calendar", null);
+        addNav(side, "Finanzas", "chart", null);
+        addNav(side, "Movimientos", "movimientos", null);
+        addNav(side, "Inventario", "box", null);
+        addNav(side, "Clientes", "users", null);
 
-        side.add(opciones);
         side.add(Box.createVerticalGlue());
-
-        negocio.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        negocio.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseClicked(MouseEvent e) {
-                opciones.setVisible(!opciones.isVisible());
-                side.revalidate();
-                side.repaint();
-            }
-        });
 
         return side;
     }

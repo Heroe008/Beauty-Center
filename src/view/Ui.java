@@ -94,7 +94,7 @@ public final class Ui {
 
     public static JButton link(String text) {
         JButton b = new JButton(text);
-        b.setFont(Theme.font(Font.BOLD, 11));
+        b.setFont(Theme.font(Font.BOLD, 12));
         b.setForeground(Theme.PRIMARY);
         b.setContentAreaFilled(false);
         b.setFocusPainted(false);
@@ -142,7 +142,7 @@ public final class Ui {
             super(text);
             this.bg = bg;
             setForeground(fg);
-            setFont(Theme.font(Font.PLAIN, 11));
+            setFont(Theme.font(Font.BOLD, 12));
             setBorder(new EmptyBorder(3, 10, 3, 10));
             setOpaque(false);
         }
@@ -168,7 +168,7 @@ public final class Ui {
                 return new Badge(e, Theme.GREEN_BG, Theme.PRIMARY);
             case "Pendiente": case "Stock bajo": case "Inactivo":
                 return new Badge(e, Theme.AMBER_BG, Theme.AMBER);
-            default: // Cancelada, Agotado
+            default:
                 return new Badge(e, Theme.RED_BG, Theme.RED);
         }
     }
@@ -181,13 +181,13 @@ public final class Ui {
         p.setBorder(new EmptyBorder(14, 16, 14, 16));
 
         JPanel top = transparent(new BorderLayout());
-        top.add(label(title, Font.PLAIN, 11, Theme.MUTED), BorderLayout.WEST);
+        top.add(label(title, Font.PLAIN, 12, Theme.MUTED), BorderLayout.WEST);
         if (icon != null) top.add(new JLabel(Icons.of(icon, 14, Theme.MUTED)), BorderLayout.EAST);
         p.add(top, BorderLayout.NORTH);
 
         JPanel body = transparent(new GridLayout(2, 1, 0, 2));
         body.add(label(value, Font.BOLD, valueSize, Theme.TEXT));
-        body.add(label(sub, Font.PLAIN, 10, subColor));
+        body.add(label(sub, Font.PLAIN, 12, subColor));
         p.add(body, BorderLayout.CENTER);
         return p;
     }
@@ -196,7 +196,7 @@ public final class Ui {
         RoundedPanel p = new RoundedPanel(14, Theme.CARD, Theme.BORDER);
         p.setLayout(new BorderLayout(0, 4));
         p.setBorder(new EmptyBorder(12, 16, 12, 16));
-        p.add(label(title, Font.PLAIN, 11, Theme.MUTED), BorderLayout.NORTH);
+        p.add(label(title, Font.PLAIN, 12, Theme.MUTED), BorderLayout.NORTH);
         p.add(label(number, Font.BOLD, 26, Theme.TEXT), BorderLayout.WEST);
         p.add(new JLabel(Icons.of(icon, 30, iconColor)), BorderLayout.EAST);
         return p;
@@ -223,7 +223,7 @@ public final class Ui {
     }
 
     public static JComponent legend(Color c, String text) {
-        JLabel l = label(text, Font.PLAIN, 11, Theme.MUTED);
+        JLabel l = label(text, Font.PLAIN, 12, Theme.MUTED);
         l.setIcon(Icons.dot(c, 7));
         l.setIconTextGap(6);
         return l;
@@ -232,7 +232,7 @@ public final class Ui {
     public static JPanel twoLine(String title, String sub) {
         JPanel p = transparent(new GridLayout(2, 1, 0, 1));
         p.add(label(title, Font.BOLD, 12, Theme.TEXT));
-        p.add(label(sub, Font.PLAIN, 10, Theme.MUTED));
+        p.add(label(sub, Font.PLAIN, 12, Theme.MUTED));
         return p;
     }
 
@@ -285,7 +285,7 @@ public final class Ui {
     public static class TabButton extends JToggleButton {
         public TabButton(String text) {
             super(text);
-            setFont(Theme.font(Font.PLAIN, 11));
+            setFont(Theme.font(Font.PLAIN, 12));
             setForeground(Theme.MUTED);
             setContentAreaFilled(false);
             setBorderPainted(false);
@@ -325,13 +325,13 @@ public final class Ui {
 
     public static JPanel pager(String info, String... pages) {
         JPanel p = transparent(new BorderLayout());
-        p.add(label(info, Font.PLAIN, 10, Theme.MUTED), BorderLayout.WEST);
+        p.add(label(info, Font.PLAIN, 12, Theme.MUTED), BorderLayout.WEST);
         JPanel btns = transparent(new FlowLayout(FlowLayout.RIGHT, 6, 0));
         for (String t : pages) {
             boolean sel = t.equals("1");
             JButton b = new RoundedButton(t, sel ? Theme.PRIMARY_DARK : Theme.MUTED,
                     sel ? Theme.HIGHLIGHT : Color.WHITE, Theme.BG, Theme.BORDER);
-            b.setFont(Theme.font(Font.PLAIN, 11));
+            b.setFont(Theme.font(Font.PLAIN, 12));
             b.setBorder(new EmptyBorder(0, 0, 0, 0));
             b.setPreferredSize(new Dimension(30, 28));
             btns.add(b);
@@ -361,7 +361,7 @@ public final class Ui {
                 GridBagConstraints in = new GridBagConstraints();
                 in.anchor = GridBagConstraints.WEST;
                 in.weightx = 1;
-                cell.add(label(headers[c], Font.PLAIN, 10, Theme.MUTED), in);
+                cell.add(label(headers[c], Font.BOLD, 12, Theme.MUTED), in);
                 add(cell, constraints(c, 0));
             }
         }
@@ -416,10 +416,10 @@ public final class Ui {
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-            g2.setFont(Theme.font(Font.PLAIN, 10));
+            g2.setFont(Theme.font(Font.PLAIN, 12));
             FontMetrics fm = g2.getFontMetrics();
 
-            int left = 52, right = 8, top = 8, bottom = 26;
+            int left = 54, right = 8, top = 8, bottom = 26;
             int ph = getHeight() - top - bottom;
             int pw = getWidth() - left - right;
 
