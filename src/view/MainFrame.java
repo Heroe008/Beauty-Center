@@ -127,6 +127,10 @@ public class MainFrame extends JFrame {
     private final ProductoDAO productoDAO = new ProductoDAO();
     private final MovimientosPage movimientosPage = new MovimientosPage();
     private final FinanzasPage finanzasPage = new FinanzasPage(movimientosPage);
+    private final CitasPage citasPage = new CitasPage();
+    private final InventarioPage inventarioPage = new InventarioPage(this);
+    private final ClientesPage clientesPage = new ClientesPage();
+    private final ResumenPage resumenPage = new ResumenPage(this::navegarA);
 
     public MainFrame() {
         super("Beauty Center");
@@ -142,12 +146,12 @@ public class MainFrame extends JFrame {
 
         movimientosPage.setOnCambio(() -> finanzasPage.refrescarEstadisticas());
 
-        content.add(new ResumenPage(), "Resumen");
-        content.add(new CitasPage(), "Citas");
+        content.add(resumenPage, "Resumen");
+        content.add(citasPage, "Citas");
         content.add(finanzasPage, "Finanzas");
         content.add(movimientosPage, "Movimientos");
-        content.add(new InventarioPage(this), "Inventario");
-        content.add(new ClientesPage(), "Clientes");
+        content.add(inventarioPage, "Inventario");
+        content.add(clientesPage, "Clientes");
         add(content, BorderLayout.CENTER);
 
         refrescarBadges();
@@ -156,10 +160,22 @@ public class MainFrame extends JFrame {
         setExtendedState(getExtendedState() | JFrame.MAXIMIZED_BOTH);
     }
 
+    public void navegarA(String key) {
+        show(key);
+    }
+
     private void show(String key) {
         refrescarBadges();
-        if ("Finanzas".equals(key)) {
+        if ("Resumen".equals(key)) {
+            resumenPage.refrescarTodo();
+        } else if ("Citas".equals(key)) {
+            citasPage.refrescarTodo();
+        } else if ("Finanzas".equals(key)) {
             finanzasPage.refrescarEstadisticas();
+        } else if ("Inventario".equals(key)) {
+            inventarioPage.refrescarTodo();
+        } else if ("Clientes".equals(key)) {
+            clientesPage.refrescarTodo();
         }
         cards.show(content, key);
         for (Map.Entry<String, NavItem> e : nav.entrySet()) {

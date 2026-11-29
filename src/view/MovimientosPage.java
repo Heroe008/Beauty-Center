@@ -1,8 +1,8 @@
 package view;
 
 import javax.swing.*;
+import javax.swing.border.EmptyBorder;
 import java.awt.*;
-import java.awt.event.ActionListener;
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -37,7 +37,7 @@ public class MovimientosPage extends Page {
         }
     }
 
-    private static final int TAMANO_PAGINA = 5;
+    private static final int TAMANO_PAGINA = 6;
 
     private final List<MovimientoRegistro> movimientos = new ArrayList<>();
     private final List<MovimientoRegistro> filtrados = new ArrayList<>();
@@ -69,7 +69,8 @@ public class MovimientosPage extends Page {
         put(header);
 
         RoundedPanel c = Ui.card(18);
-        c.setLayout(new BorderLayout(0, 12));
+        c.setLayout(new BorderLayout(0, 14));
+        c.setBorder(new EmptyBorder(18, 22, 16, 22));
 
         btnFiltrar = Ui.outline("Filtrar");
         btnFiltrar.setFont(Theme.font(Font.PLAIN, 12));
@@ -95,6 +96,7 @@ public class MovimientosPage extends Page {
         c.add(tabla, BorderLayout.CENTER);
 
         panelPaginacion = Ui.pager("Mostrando movimientos", "<", "1", ">");
+        panelPaginacion.setBorder(new EmptyBorder(12, 0, 0, 0));
         lblInfoPaginacion = (JLabel) panelPaginacion.getComponent(0);
         c.add(panelPaginacion, BorderLayout.SOUTH);
         put(c);
@@ -212,6 +214,7 @@ public class MovimientosPage extends Page {
             JPanel conceptoCell = new JPanel();
             conceptoCell.setLayout(new BoxLayout(conceptoCell, BoxLayout.Y_AXIS));
             conceptoCell.setOpaque(false);
+            conceptoCell.setBorder(new EmptyBorder(3, 0, 3, 0));
             JLabel lblConc = Ui.label(m.concepto, Font.BOLD, 12, Theme.TEXT);
             lblConc.setAlignmentX(Component.LEFT_ALIGNMENT);
             JLabel lblCod = Ui.label(m.codigo + " · " + m.categoria, Font.PLAIN, 11, Theme.MUTED);
@@ -229,7 +232,7 @@ public class MovimientosPage extends Page {
             btnAccion.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
             btnAccion.addActionListener(e -> {
                 if (pendiente) {
-                    m.estado = "Cobrado";
+                    m.estado = "Gasto".equalsIgnoreCase(m.tipo) ? "Pagado" : "Cobrado";
                     refrescarTabla();
                     notificarCambio();
                 } else {
@@ -257,38 +260,71 @@ public class MovimientosPage extends Page {
     }
 
     private void actualizarPaginacion() {
-        for (int i = 1; i < panelPaginacion.getComponentCount(); i++) {
-            Component comp = panelPaginacion.getComponent(i);
-            if (comp instanceof JButton) {
-                JButton btn = (JButton) comp;
-                String txt = btn.getText();
-                if ("<".equals(txt)) {
-                    btn.setEnabled(paginaActual > 1);
-                    for (ActionListener al : btn.getActionListeners()) {
-                        btn.removeActionListener(al);
-                    }
-                    btn.addActionListener(e -> {
-                        if (paginaActual > 1) {
-                            paginaActual--;
-                            refrescarTabla();
-                        }
-                    });
-                } else if (">".equals(txt)) {
-                    btn.setEnabled(paginaActual < totalPaginas);
-                    for (ActionListener al : btn.getActionListeners()) {
-                        btn.removeActionListener(al);
-                    }
-                    btn.addActionListener(e -> {
-                        if (paginaActual < totalPaginas) {
-                            paginaActual++;
-                            refrescarTabla();
-                        }
-                    });
-                } else if (!"<".equals(txt) && !">".equals(txt)) {
-                    btn.setText(String.valueOf(paginaActual));
-                }
+        JPanel botonesDer = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        botonesDer.setOpaque(false);
+
+        JButton prev = crearBotonPagina("<", paginaActual > 1, false);
+        prev.addActionListener(e -> {
+            if (paginaActual > 1) {
+                paginaActual--;
+                refrescarTabla();
             }
+        });
+        botonesDer.add(prev);
+
+        for (int p = 1; p <= totalPaginas; p++) {
+            final int pagina = p;
+            boolean activa = (pagina == paginaActual);
+            JButton num = crearBotonPagina(String.valueOf(pagina), true, activa);
+            num.addActionListener(e -> {
+                paginaActual = pagina;
+                refrescarTabla();
+            });
+            botonesDer.add(num);
         }
+
+        JButton next = crearBotonPagina(">", paginaActual < totalPaginas, false);
+        next.addActionListener(e -> {
+            if (paginaActual < totalPaginas) {
+                paginaActual++;
+                refrescarTabla();
+            }
+        });
+        botonesDer.add(next);
+
+        if (panelPaginacion.getLayout() instanceof BorderLayout) {
+            BorderLayout bl = (BorderLayout) panelPaginacion.getLayout();
+            Component east = bl.getLayoutComponent(BorderLayout.EAST);
+            if (east != null) {
+                panelPaginacion.remove(east);
+            }
+            panelPaginacion.add(botonesDer, BorderLayout.EAST);
+        } else {
+            while (panelPaginacion.getComponentCount() > 1) {
+                panelPaginacion.remove(1);
+            }
+            panelPaginacion.add(botonesDer);
+        }
+
+        panelPaginacion.revalidate();
+        panelPaginacion.repaint();
+    }
+
+    private JButton crearBotonPagina(String texto, boolean habilitado, boolean activa) {
+        JButton btn = new JButton(texto);
+        btn.setFont(Theme.font(activa ? Font.BOLD : Font.PLAIN, 12));
+        btn.setEnabled(habilitado);
+        btn.setFocusPainted(false);
+        btn.setMargin(new Insets(0, 0, 0, 0));
+        btn.setCursor(Cursor.getPredefinedCursor(habilitado ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR));
+        Dimension dim = new Dimension(30, 30);
+        btn.setPreferredSize(dim);
+        btn.setMinimumSize(dim);
+        btn.setMaximumSize(dim);
+        btn.setBackground(activa ? Theme.HIGHLIGHT : Color.WHITE);
+        btn.setForeground(activa ? Theme.PRIMARY_DARK : Theme.TEXT);
+        btn.setBorder(BorderFactory.createLineBorder(activa ? Theme.PRIMARY : Theme.BORDER));
+        return btn;
     }
 
     private void mostrarDetalle(MovimientoRegistro m) {
