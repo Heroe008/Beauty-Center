@@ -120,6 +120,16 @@ public class MainFrame extends JFrame {
         return new ImageIcon(img);
     }
 
+    private static class DatosBadges {
+        final int citasCount;
+        final int invAlertas;
+
+        DatosBadges(int citasCount, int invAlertas) {
+            this.citasCount = citasCount;
+            this.invAlertas = invAlertas;
+        }
+    }
+
     private final CardLayout cards = new CardLayout();
     private final JPanel content = new JPanel(cards);
     private final Map<String, NavItem> nav = new LinkedHashMap<>();
@@ -130,12 +140,16 @@ public class MainFrame extends JFrame {
     private final CitasPage citasPage = new CitasPage();
     private final InventarioPage inventarioPage = new InventarioPage(this);
     private final ClientesPage clientesPage = new ClientesPage();
-    private final ResumenPage resumenPage = new ResumenPage(this::navegarA);
+    private final ResumenPage resumenPage = new ResumenPage(movimientosPage, this::navegarA);
+    private final PantallaCarga pantallaCarga = new PantallaCarga();
+
+    private boolean navegadoInicial = false;
 
     public MainFrame() {
         super("Beauty Center");
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setLayout(new BorderLayout());
+        setGlassPane(pantallaCarga);
 
         Image appIcon = cargarImagen(RUTA_LOGO);
         if (appIcon != null) {
@@ -144,7 +158,10 @@ public class MainFrame extends JFrame {
 
         add(buildSidebar(), BorderLayout.WEST);
 
-        movimientosPage.setOnCambio(() -> finanzasPage.refrescarEstadisticas());
+        movimientosPage.setOnCambio(() -> {
+            finanzasPage.refrescarEstadisticas();
+            resumenPage.refrescarTodo();
+        });
 
         content.add(resumenPage, "Resumen");
         content.add(citasPage, "Citas");
@@ -155,9 +172,23 @@ public class MainFrame extends JFrame {
         add(content, BorderLayout.CENTER);
 
         refrescarBadges();
-        show("Resumen");
+        resumenPage.refrescarTodo();
+        cards.show(content, "Resumen");
+        for (Map.Entry<String, NavItem> e : nav.entrySet()) {
+            e.getValue().setActive("Resumen".equals(e.getKey()));
+        }
+        navegadoInicial = true;
+
         setMinimumSize(new Dimension(1100, 680));
         setExtendedState(getExtendedState() | JFrame.MAXIMIZED_BOTH);
+    }
+
+    public void mostrarCarga(String mensaje) {
+        pantallaCarga.mostrar(mensaje);
+    }
+
+    public void ocultarCarga() {
+        pantallaCarga.ocultar();
     }
 
     public void navegarA(String key) {
@@ -165,25 +196,59 @@ public class MainFrame extends JFrame {
     }
 
     private void show(String key) {
-        refrescarBadges();
-        if ("Resumen".equals(key)) {
-            resumenPage.refrescarTodo();
-        } else if ("Citas".equals(key)) {
-            citasPage.refrescarTodo();
-        } else if ("Finanzas".equals(key)) {
-            finanzasPage.refrescarEstadisticas();
-        } else if ("Inventario".equals(key)) {
-            inventarioPage.refrescarTodo();
-        } else if ("Clientes".equals(key)) {
-            clientesPage.refrescarTodo();
+        if (!navegadoInicial) {
+            cards.show(content, key);
+            return;
         }
-        cards.show(content, key);
-        for (Map.Entry<String, NavItem> e : nav.entrySet()) {
-            e.getValue().setActive(e.getKey().equals(key));
-        }
+
+        pantallaCarga.mostrar("Cargando " + key.toLowerCase() + "...");
+
+        new SwingWorker<DatosBadges, Void>() {
+            @Override
+            protected DatosBadges doInBackground() {
+                long inicio = System.currentTimeMillis();
+                DatosBadges datos = consultarBadgesEnSegundoPlano();
+                long transcurrido = System.currentTimeMillis() - inicio;
+                if (transcurrido < 320) {
+                    try {
+                        Thread.sleep(320 - transcurrido);
+                    } catch (InterruptedException ignored) {
+                    }
+                }
+                return datos;
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    DatosBadges datos = get();
+                    aplicarBadges(datos);
+
+                    if ("Resumen".equals(key)) {
+                        resumenPage.refrescarTodo();
+                    } else if ("Citas".equals(key)) {
+                        citasPage.refrescarTodo();
+                    } else if ("Finanzas".equals(key)) {
+                        finanzasPage.refrescarEstadisticas();
+                    } else if ("Inventario".equals(key)) {
+                        inventarioPage.refrescarTodo();
+                    } else if ("Clientes".equals(key)) {
+                        clientesPage.refrescarTodo();
+                    }
+
+                    cards.show(content, key);
+                    for (Map.Entry<String, NavItem> e : nav.entrySet()) {
+                        e.getValue().setActive(e.getKey().equals(key));
+                    }
+                } catch (Exception ignored) {
+                } finally {
+                    pantallaCarga.ocultar();
+                }
+            }
+        }.execute();
     }
 
-    public void refrescarBadges() {
+    private DatosBadges consultarBadgesEnSegundoPlano() {
         int citasCount = 0;
         int invAlertas = 0;
 
@@ -198,15 +263,23 @@ public class MainFrame extends JFrame {
         } catch (DaoException ignored) {
         }
 
+        return new DatosBadges(citasCount, invAlertas);
+    }
+
+    private void aplicarBadges(DatosBadges datos) {
+        if (datos == null) return;
         NavItem itemCitas = nav.get("Citas");
         if (itemCitas != null) {
-            itemCitas.setBadgeText(citasCount > 0 ? formatearDosDigitos(citasCount) : null);
+            itemCitas.setBadgeText(datos.citasCount > 0 ? formatearDosDigitos(datos.citasCount) : null);
         }
-
         NavItem itemInv = nav.get("Inventario");
         if (itemInv != null) {
-            itemInv.setBadgeText(invAlertas > 0 ? formatearDosDigitos(invAlertas) : null);
+            itemInv.setBadgeText(datos.invAlertas > 0 ? formatearDosDigitos(datos.invAlertas) : null);
         }
+    }
+
+    public void refrescarBadges() {
+        aplicarBadges(consultarBadgesEnSegundoPlano());
     }
 
     private static String formatearDosDigitos(int n) {
