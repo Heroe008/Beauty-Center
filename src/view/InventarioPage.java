@@ -9,7 +9,6 @@ import modelo.ProductoStats;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
-import java.awt.event.ActionListener;
 import java.math.BigDecimal;
 import java.util.List;
 
@@ -129,8 +128,8 @@ public class InventarioPage extends Page {
         c.add(topCard, BorderLayout.NORTH);
 
         tabla = new Ui.DataTable(
-                new String[]{"PRODUCTO", "CATEGORÍA", "STOCK ACTUAL", "STOCK MÍNIMO", "ESTADO", "ACCIÓN"},
-                new double[]{2.1, 1.2, 1.2, 1.2, 1.1, 1.1}
+                new String[]{"PRODUCTO", "CATEGORÍA", "STOCK ACTUAL", "STOCK MÍNIMO", "ESTADO", "ACCIONES"},
+                new double[]{2.1, 1.1, 1.1, 1.1, 1.0, 1.4}
         );
         c.add(tabla, BorderLayout.CENTER);
 
@@ -140,6 +139,78 @@ public class InventarioPage extends Page {
 
         put(c);
         refrescarTodo();
+    }
+
+    private void ejecutarConCarga(String mensaje, Runnable accion) {
+        Window win = SwingUtilities.getWindowAncestor(this);
+        MainFrame mf = (mainFrame != null) ? mainFrame : (win instanceof MainFrame ? (MainFrame) win : null);
+        if (mf != null) {
+            mf.mostrarCarga(mensaje);
+        }
+        Timer t = new Timer(320, ev -> {
+            ((Timer) ev.getSource()).stop();
+            try {
+                accion.run();
+            } finally {
+                if (mf != null) {
+                    mf.ocultarCarga();
+                }
+            }
+        });
+        t.setRepeats(false);
+        t.start();
+    }
+
+    private static JButton botonCircularAccion(String iconName, String tooltip, Color base, Color hover, Color fg) {
+        JButton btn = new JButton() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                int s = Math.min(getWidth(), getHeight());
+                int x = (getWidth() - s) / 2;
+                int y = (getHeight() - s) / 2;
+                g2.setColor(getModel().isRollover() ? hover : base);
+                g2.fillOval(x, y, s, s);
+                g2.dispose();
+                super.paintComponent(g);
+            }
+        };
+        btn.setIcon(Icons.of(iconName, 13, fg));
+        btn.setToolTipText(tooltip);
+        btn.setPreferredSize(new Dimension(28, 28));
+        btn.setMinimumSize(new Dimension(28, 28));
+        btn.setMaximumSize(new Dimension(28, 28));
+        btn.setContentAreaFilled(false);
+        btn.setBorderPainted(false);
+        btn.setFocusPainted(false);
+        btn.setOpaque(false);
+        btn.setRolloverEnabled(true);
+        btn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        return btn;
+    }
+
+    private static JButton botonCircularVerde(String iconName, String tooltip) {
+        return botonCircularAccion(iconName, tooltip, Theme.PRIMARY_DARK, Theme.PRIMARY, Color.WHITE);
+    }
+
+    private static JButton botonCircularAmbar(String iconName, String tooltip) {
+        return botonCircularAccion(
+                iconName,
+                tooltip,
+                new Color(0xD4, 0xB4, 0x27),
+                Theme.AMBER,
+                new Color(0x2B, 0x24, 0x06)
+        );
+    }
+
+    private static JPanel filaAccionesCentrada(JButton... botones) {
+        JPanel fila = new JPanel(new FlowLayout(FlowLayout.CENTER, 8, 0));
+        fila.setOpaque(false);
+        for (JButton b : botones) {
+            fila.add(b);
+        }
+        return fila;
     }
 
     private void abrirMenuCategorias() {
@@ -204,7 +275,7 @@ public class InventarioPage extends Page {
                 mainFrame.refrescarBadges();
             }
         } catch (DaoException e) {
-            JOptionPane.showMessageDialog(this, e.getMessage(), "Error de inventario", JOptionPane.ERROR_MESSAGE);
+            DialogoApp.error(this, "Error de inventario", e.getMessage());
         }
     }
 
@@ -240,9 +311,13 @@ public class InventarioPage extends Page {
                     stockComp = Ui.badge(textoStock, Theme.GREEN_BG, Theme.PRIMARY);
                 }
 
-                JButton btnReponer = Ui.link("Reponer →");
-                btnReponer.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-                btnReponer.addActionListener(e -> reponerProducto(p));
+                JButton reponer = botonCircularAmbar("box", "Reponer stock");
+                JButton edit = botonCircularVerde("edit", "Editar");
+                JButton del = botonCircularVerde("trash", "Eliminar");
+
+                reponer.addActionListener(e -> reponerProducto(p));
+                edit.addActionListener(e -> abrirModalProducto(p));
+                del.addActionListener(e -> eliminarProducto(p));
 
                 tabla.addRow(
                         Ui.twoLine(p.getNombre(), p.getCodigo() != null ? p.getCodigo() : ""),
@@ -250,7 +325,7 @@ public class InventarioPage extends Page {
                         stockComp,
                         textoMin,
                         Ui.estado(estadoCalc),
-                        btnReponer
+                        filaAccionesCentrada(reponer, edit, del)
                 );
             }
 
@@ -264,7 +339,7 @@ public class InventarioPage extends Page {
 
             actualizarBotonesPaginacion();
         } catch (DaoException e) {
-            JOptionPane.showMessageDialog(this, e.getMessage(), "Error al cargar productos", JOptionPane.ERROR_MESSAGE);
+            DialogoApp.error(this, "Error al cargar productos", e.getMessage());
         }
     }
 
@@ -279,23 +354,42 @@ public class InventarioPage extends Page {
     }
 
     private void reponerProducto(Producto p) {
-        String input = JOptionPane.showInputDialog(
+        JSpinner spCant = new JSpinner(new SpinnerNumberModel(1, 1, 9999, 1));
+        JPanel panel = new JPanel(new GridLayout(0, 1, 5, 5));
+        panel.setOpaque(false);
+        panel.add(Ui.label("Producto: " + p.getNombre() + " (Stock actual: " + p.getStockActual() + ")",
+                Font.PLAIN, 12, Theme.MUTED));
+        panel.add(Ui.label("Cantidad a agregar *:", Font.BOLD, 12, Theme.TEXT));
+        panel.add(spCant);
+
+        boolean ok = DialogoApp.formulario(
                 this,
-                "Cantidad a agregar para " + p.getNombre() + ":",
                 "Reponer stock",
-                JOptionPane.PLAIN_MESSAGE
+                "Suma unidades al inventario disponible",
+                panel,
+                "Reponer"
         );
-        if (input == null) return;
+        if (!ok) {
+            return;
+        }
         try {
-            int cant = Integer.parseInt(input.trim());
-            if (cant <= 0) throw new NumberFormatException();
-            p.setStockActual(p.getStockActual() + cant);
-            productoDAO.actualizar(p);
-            refrescarTodo();
+            int cant = (Integer) spCant.getValue();
+            if (cant <= 0) {
+                throw new NumberFormatException();
+            }
+            ejecutarConCarga("Reponiendo stock...", () -> {
+                try {
+                    p.setStockActual(p.getStockActual() + cant);
+                    productoDAO.actualizar(p);
+                    refrescarTodo();
+                    DialogoApp.info(this, "Stock repuesto",
+                            "Se agregaron " + cant + " unidades a " + p.getNombre() + ".");
+                } catch (DaoException ex) {
+                    DialogoApp.error(this, "Error", ex.getMessage());
+                }
+            });
         } catch (NumberFormatException ex) {
-            JOptionPane.showMessageDialog(this, "Ingresa una cantidad válida mayor que 0.", "Aviso", JOptionPane.WARNING_MESSAGE);
-        } catch (DaoException ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
+            DialogoApp.aviso(this, "Aviso", "Ingresa una cantidad válida mayor que 0.");
         }
     }
 
@@ -304,11 +398,11 @@ public class InventarioPage extends Page {
         try {
             cats = productoDAO.listarCategorias();
         } catch (DaoException ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
+            DialogoApp.error(this, "Error", ex.getMessage());
             return;
         }
         if (cats.isEmpty()) {
-            JOptionPane.showMessageDialog(this, "No hay categorías registradas.", "Aviso", JOptionPane.WARNING_MESSAGE);
+            DialogoApp.aviso(this, "Aviso", "No hay categorías registradas.");
             return;
         }
 
@@ -328,54 +422,88 @@ public class InventarioPage extends Page {
                 existente != null && existente.getPrecioCosto() != null ? existente.getPrecioCosto().toPlainString() : "0.00", 12);
 
         JPanel panel = new JPanel(new GridLayout(0, 1, 5, 5));
-        panel.add(new JLabel("Nombre *:"));
+        panel.setOpaque(false);
+        panel.add(Ui.label("Nombre *:", Font.BOLD, 12, Theme.TEXT));
         panel.add(txtNombre);
-        panel.add(new JLabel("Categoría *:"));
+        panel.add(Ui.label("Categoría *:", Font.BOLD, 12, Theme.TEXT));
         panel.add(cmbCat);
-        panel.add(new JLabel("Stock actual:"));
+        panel.add(Ui.label("Stock actual:", Font.BOLD, 12, Theme.TEXT));
         panel.add(spStock);
-        panel.add(new JLabel("Stock mínimo:"));
+        panel.add(Ui.label("Stock mínimo:", Font.BOLD, 12, Theme.TEXT));
         panel.add(spMin);
-        panel.add(new JLabel("Precio costo:"));
+        panel.add(Ui.label("Precio costo:", Font.BOLD, 12, Theme.TEXT));
         panel.add(txtCosto);
 
-        int res = JOptionPane.showConfirmDialog(
-                this, panel, existente == null ? "Nuevo producto" : "Editar producto",
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE
+        boolean esNuevo = (existente == null);
+        boolean ok = DialogoApp.formulario(
+                this,
+                esNuevo ? "Nuevo producto" : "Editar producto",
+                esNuevo ? "Registra un producto en el inventario" : "Actualiza los datos del producto",
+                panel,
+                esNuevo ? "Guardar producto" : "Guardar cambios"
         );
 
-        if (res == JOptionPane.OK_OPTION) {
+        if (ok) {
             String nombre = txtNombre.getText().trim();
             if (nombre.isEmpty()) {
-                JOptionPane.showMessageDialog(this, "Ingresa el nombre del producto.", "Aviso", JOptionPane.WARNING_MESSAGE);
+                DialogoApp.aviso(this, "Aviso", "Ingresa el nombre del producto.");
                 return;
             }
             BigDecimal costoVal;
             try {
                 costoVal = new BigDecimal(txtCosto.getText().trim().replace(",", ""));
             } catch (NumberFormatException ex) {
-                JOptionPane.showMessageDialog(this, "Ingresa un costo válido.", "Aviso", JOptionPane.WARNING_MESSAGE);
+                DialogoApp.aviso(this, "Aviso", "Ingresa un costo válido.");
                 return;
             }
 
-            try {
-                Categoria catSel = (Categoria) cmbCat.getSelectedItem();
-                Producto prod = existente != null ? existente : new Producto();
-                prod.setNombre(nombre);
-                prod.setCategoriaId(catSel != null ? catSel.getId() : 0);
-                prod.setStockActual((Integer) spStock.getValue());
-                prod.setStockMinimo((Integer) spMin.getValue());
-                prod.setPrecioCosto(costoVal);
+            Categoria catSel = (Categoria) cmbCat.getSelectedItem();
+            int stockVal = (Integer) spStock.getValue();
+            int minVal = (Integer) spMin.getValue();
 
-                if (existente == null) {
-                    productoDAO.insertar(prod);
-                } else {
-                    productoDAO.actualizar(prod);
+            ejecutarConCarga(esNuevo ? "Guardando producto..." : "Actualizando producto...", () -> {
+                try {
+                    Producto prod = existente != null ? existente : new Producto();
+                    prod.setNombre(nombre);
+                    prod.setCategoriaId(catSel != null ? catSel.getId() : 0);
+                    prod.setStockActual(stockVal);
+                    prod.setStockMinimo(minVal);
+                    prod.setPrecioCosto(costoVal);
+
+                    if (esNuevo) {
+                        productoDAO.insertar(prod);
+                        refrescarTodo();
+                        DialogoApp.info(this, "Producto creado", "El producto se registró correctamente.");
+                    } else {
+                        productoDAO.actualizar(prod);
+                        refrescarTodo();
+                        DialogoApp.info(this, "Producto actualizado", "Los cambios se guardaron correctamente.");
+                    }
+                } catch (DaoException ex) {
+                    DialogoApp.error(this, "Error", ex.getMessage());
                 }
-                refrescarTodo();
-            } catch (DaoException ex) {
-                JOptionPane.showMessageDialog(this, ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-            }
+            });
+        }
+    }
+
+    private void eliminarProducto(Producto p) {
+        boolean conf = DialogoApp.confirmar(
+                this,
+                "Confirmar eliminación",
+                "¿Eliminar el producto " + p.getNombre() + "?",
+                "Eliminar",
+                true
+        );
+        if (conf) {
+            ejecutarConCarga("Eliminando producto...", () -> {
+                try {
+                    productoDAO.eliminar(p.getId());
+                    refrescarTodo();
+                    DialogoApp.info(this, "Producto eliminado", "El producto se eliminó del inventario.");
+                } catch (DaoException ex) {
+                    DialogoApp.error(this, "No se pudo eliminar", ex.getMessage());
+                }
+            });
         }
     }
 
@@ -395,11 +523,16 @@ public class InventarioPage extends Page {
                   .append(p.getStockMinimo()).append(",")
                   .append(est).append("\n");
             }
-            JTextArea area = new JTextArea(sb.toString(), 12, 55);
+            JTextArea area = new JTextArea(sb.toString(), 10, 50);
             area.setEditable(false);
-            JOptionPane.showMessageDialog(this, new JScrollPane(area), "Exportar inventario (CSV)", JOptionPane.PLAIN_MESSAGE);
+            area.setFont(Theme.font(Font.PLAIN, 12));
+            area.setForeground(Theme.TEXT);
+            JScrollPane sp = new JScrollPane(area);
+            sp.setBorder(BorderFactory.createLineBorder(Theme.BORDER));
+            DialogoApp.formulario(this, "Exportar inventario (CSV)", "Copia o revisa los registros exportados",
+                    sp, "Cerrar");
         } catch (DaoException ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
+            DialogoApp.error(this, "Error", ex.getMessage());
         }
     }
 

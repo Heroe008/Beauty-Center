@@ -75,7 +75,18 @@ public class Login extends JFrame {
 
         setContentPane(crearContenido());
         setMinimumSize(new Dimension(1100, 680));
+        forzarPantallaCompleta();
+    }
+
+    private void forzarPantallaCompleta() {
         setExtendedState(getExtendedState() | JFrame.MAXIMIZED_BOTH);
+        addWindowStateListener(e -> {
+            if (isDisplayable() && isVisible()
+                    && (e.getNewState() & JFrame.MAXIMIZED_BOTH) != JFrame.MAXIMIZED_BOTH
+                    && e.getNewState() != JFrame.ICONIFIED) {
+                SwingUtilities.invokeLater(() -> setExtendedState(getExtendedState() | JFrame.MAXIMIZED_BOTH));
+            }
+        });
     }
 
     private static class Fondo extends JPanel {
@@ -250,11 +261,10 @@ public class Login extends JFrame {
         String clave = new String(campoClave.getPassword());
 
         if (usuario.isEmpty() || clave.isEmpty()) {
-            JOptionPane.showMessageDialog(
+            DialogoApp.aviso(
                     this,
-                    "Ingresa tu usuario y contraseña para continuar.",
                     "Campos requeridos",
-                    JOptionPane.WARNING_MESSAGE
+                    "Ingresa tu usuario y contraseña para continuar."
             );
             return;
         }
@@ -286,31 +296,28 @@ public class Login extends JFrame {
                 try {
                     res = get();
                 } catch (Exception ex) {
-                    JOptionPane.showMessageDialog(
+                    DialogoApp.error(
                             Login.this,
-                            "Ocurrió un error al verificar el acceso:\n" + ex.getMessage(),
                             "Error",
-                            JOptionPane.ERROR_MESSAGE
+                            "Ocurrió un error al verificar el acceso:\n" + ex.getMessage()
                     );
                     return;
                 }
 
                 if (res.errorMsg != null) {
-                    JOptionPane.showMessageDialog(
+                    DialogoApp.error(
                             Login.this,
-                            res.errorMsg,
                             "Error de base de datos",
-                            JOptionPane.ERROR_MESSAGE
+                            res.errorMsg
                     );
                     return;
                 }
 
                 if (res.inactivo) {
-                    JOptionPane.showMessageDialog(
+                    DialogoApp.aviso(
                             Login.this,
-                            "Este usuario está inactivo.",
                             "Acceso restringido",
-                            JOptionPane.WARNING_MESSAGE
+                            "Este usuario está inactivo."
                     );
                     return;
                 }
@@ -322,11 +329,10 @@ public class Login extends JFrame {
                     mainFrame.setVisible(true);
                     dispose();
                 } else {
-                    JOptionPane.showMessageDialog(
+                    DialogoApp.error(
                             Login.this,
-                            "Usuario o contraseña incorrectos.",
                             "Acceso denegado",
-                            JOptionPane.ERROR_MESSAGE
+                            "Usuario o contraseña incorrectos."
                     );
                 }
             }

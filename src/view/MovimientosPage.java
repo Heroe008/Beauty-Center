@@ -14,14 +14,14 @@ public class MovimientosPage extends Page {
 
     public static class MovimientoRegistro {
         public final String codigo;
-        public final String concepto;
-        public final String tipo;      // "Ingreso", "Gasto", "Por cobrar"
-        public final String categoria; // "Servicios", "Nómina", "Alquiler", "Productos", "Otros"
-        public final String fecha;
-        public final String mes;
-        public final String metodo;
-        public final double importe;   // positivo para ingreso/por cobrar, negativo para gasto
-        public String estado;          // "Cobrado", "Pagado", "Pendiente"
+        public String concepto;
+        public String tipo;      // "Ingreso", "Gasto", "Por cobrar"
+        public String categoria; // "Servicios", "Nómina", "Alquiler", "Productos", "Otros"
+        public String fecha;
+        public String mes;
+        public String metodo;
+        public double importe;   // positivo para ingreso/por cobrar, negativo para gasto
+        public String estado;    // "Cobrado", "Pagado", "Pendiente"
 
         public MovimientoRegistro(String codigo, String concepto, String tipo, String categoria,
                                   String fecha, String mes, String metodo, double importe, String estado) {
@@ -62,7 +62,7 @@ public class MovimientosPage extends Page {
         exportar.addActionListener(e -> exportarCsv());
 
         JButton nuevo = Ui.primary("+ Nuevo movimiento");
-        nuevo.addActionListener(e -> abrirModalNuevoMovimiento());
+        nuevo.addActionListener(e -> abrirModalMovimiento(null));
 
         JPanel header = Ui.pageHeader("Movimientos", "chart", Ui.row(10, exportar, nuevo));
         aplicarIconoEncabezado(header, MainFrame.iconoMenu("movimientos", 22, Theme.PRIMARY));
@@ -91,8 +91,8 @@ public class MovimientosPage extends Page {
                 Ui.row(10, buscador, btnFiltrar)), BorderLayout.NORTH);
 
         tabla = new Ui.DataTable(
-                new String[]{"CONCEPTO", "FECHA", "MÉTODO DE PAGO", "IMPORTE", "ESTADO", "ACCIÓN"},
-                new double[]{2.1, 1.1, 1.2, 1.2, 1.0, 1.2});
+                new String[]{"CONCEPTO", "FECHA", "MÉTODO DE PAGO", "IMPORTE", "ESTADO", "ACCIONES"},
+                new double[]{2.1, 1.0, 1.1, 1.1, 1.0, 1.4});
         c.add(tabla, BorderLayout.CENTER);
 
         panelPaginacion = Ui.pager("Mostrando movimientos", "<", "1", ">");
@@ -102,6 +102,103 @@ public class MovimientosPage extends Page {
         put(c);
 
         refrescarTabla();
+    }
+
+    private void ejecutarConCarga(String mensaje, Runnable accion) {
+        Window win = SwingUtilities.getWindowAncestor(this);
+        MainFrame mf = (win instanceof MainFrame) ? (MainFrame) win : null;
+        if (mf != null) {
+            mf.mostrarCarga(mensaje);
+        }
+        Timer t = new Timer(320, ev -> {
+            ((Timer) ev.getSource()).stop();
+            try {
+                accion.run();
+            } finally {
+                if (mf != null) {
+                    mf.ocultarCarga();
+                }
+            }
+        });
+        t.setRepeats(false);
+        t.start();
+    }
+
+    private static JButton botonCircularVerde(String iconName, String tooltip) {
+        JButton btn = new JButton() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                int s = Math.min(getWidth(), getHeight());
+                int x = (getWidth() - s) / 2;
+                int y = (getHeight() - s) / 2;
+                g2.setColor(getModel().isRollover() ? Theme.PRIMARY : Theme.PRIMARY_DARK);
+                g2.fillOval(x, y, s, s);
+                g2.dispose();
+                super.paintComponent(g);
+            }
+        };
+        btn.setIcon(Icons.of(iconName, 13, Color.WHITE));
+        btn.setToolTipText(tooltip);
+        btn.setPreferredSize(new Dimension(28, 28));
+        btn.setMinimumSize(new Dimension(28, 28));
+        btn.setMaximumSize(new Dimension(28, 28));
+        btn.setContentAreaFilled(false);
+        btn.setBorderPainted(false);
+        btn.setFocusPainted(false);
+        btn.setOpaque(false);
+        btn.setRolloverEnabled(true);
+        btn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        return btn;
+    }
+
+    private static JButton botonCircularRegistrarPago(String tooltip) {
+        Color base = new Color(0xD4, 0xB4, 0x27);
+        Color hover = Theme.AMBER;
+        Color fg = new Color(0x2B, 0x24, 0x06);
+
+        JButton btn = new JButton() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                int s = Math.min(getWidth(), getHeight());
+                int cx = getWidth() / 2;
+                int cy = getHeight() / 2;
+                int x = cx - s / 2;
+                int y = cy - s / 2;
+
+                g2.setColor(getModel().isRollover() ? hover : base);
+                g2.fillOval(x, y, s, s);
+
+                g2.setColor(fg);
+                g2.setStroke(new BasicStroke(2.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g2.drawLine(cx - 5, cy, cx - 1, cy + 4);
+                g2.drawLine(cx - 1, cy + 4, cx + 6, cy - 4);
+                g2.dispose();
+            }
+        };
+        btn.setToolTipText(tooltip);
+        btn.setPreferredSize(new Dimension(28, 28));
+        btn.setMinimumSize(new Dimension(28, 28));
+        btn.setMaximumSize(new Dimension(28, 28));
+        btn.setContentAreaFilled(false);
+        btn.setBorderPainted(false);
+        btn.setFocusPainted(false);
+        btn.setOpaque(false);
+        btn.setRolloverEnabled(true);
+        btn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        return btn;
+    }
+
+    private static JPanel filaAccionesCentrada(JButton... botones) {
+        JPanel fila = new JPanel(new FlowLayout(FlowLayout.CENTER, 8, 0));
+        fila.setOpaque(false);
+        for (JButton b : botones) {
+            fila.add(b);
+        }
+        return fila;
     }
 
     public void setOnCambio(Runnable onCambio) {
@@ -155,6 +252,7 @@ public class MovimientosPage extends Page {
             final String tipo = opciones.get(i);
             JMenuItem item = new JMenuItem(tipo);
             item.setFont(Theme.font(Font.PLAIN, 12));
+            item.setBackground(Color.WHITE);
             item.addActionListener(ev -> {
                 filtroTipo = tipo;
                 btnFiltrar.setText("Todos".equals(tipo) ? "Filtrar" : tipo);
@@ -223,22 +321,38 @@ public class MovimientosPage extends Page {
             conceptoCell.add(lblCod);
 
             boolean pendiente = "Pendiente".equalsIgnoreCase(m.estado);
-            JButton btnAccion = new JButton(pendiente ? "Registrar pago →" : "Ver detalle →");
-            btnAccion.setFont(Theme.font(Font.BOLD, 12));
-            btnAccion.setForeground(Theme.PRIMARY);
-            btnAccion.setContentAreaFilled(false);
-            btnAccion.setBorderPainted(false);
-            btnAccion.setFocusPainted(false);
-            btnAccion.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-            btnAccion.addActionListener(e -> {
+            JButton principal = pendiente
+                    ? botonCircularRegistrarPago("Registrar pago")
+                    : botonCircularVerde("eye", "Ver detalle");
+
+            principal.addActionListener(e -> {
                 if (pendiente) {
-                    m.estado = "Gasto".equalsIgnoreCase(m.tipo) ? "Pagado" : "Cobrado";
-                    refrescarTabla();
-                    notificarCambio();
+                    boolean confPago = DialogoApp.confirmar(
+                            this,
+                            "Registrar pago",
+                            "¿Marcar el movimiento " + m.codigo + " (" + m.concepto + ") como "
+                                    + ("Gasto".equalsIgnoreCase(m.tipo) ? "Pagado" : "Cobrado") + "?",
+                            "Confirmar",
+                            false
+                    );
+                    if (confPago) {
+                        ejecutarConCarga("Registrando pago...", () -> {
+                            m.estado = "Gasto".equalsIgnoreCase(m.tipo) ? "Pagado" : "Cobrado";
+                            refrescarTabla();
+                            notificarCambio();
+                            DialogoApp.info(this, "Estado actualizado",
+                                    "El movimiento " + m.codigo + " se marcó como " + m.estado + ".");
+                        });
+                    }
                 } else {
                     mostrarDetalle(m);
                 }
             });
+
+            JButton edit = botonCircularVerde("edit", "Editar");
+            JButton del = botonCircularVerde("trash", "Eliminar");
+            edit.addActionListener(e -> abrirModalMovimiento(m));
+            del.addActionListener(e -> eliminarMovimiento(m));
 
             tabla.addRow(
                     conceptoCell,
@@ -246,7 +360,7 @@ public class MovimientosPage extends Page {
                     m.metodo,
                     Ui.label(importeTexto, Font.BOLD, 12, importeColor),
                     Ui.estado(m.estado),
-                    btnAccion
+                    filaAccionesCentrada(principal, edit, del)
             );
         }
 
@@ -328,46 +442,58 @@ public class MovimientosPage extends Page {
     }
 
     private void mostrarDetalle(MovimientoRegistro m) {
-        JOptionPane.showMessageDialog(
+        DialogoApp.info(
                 this,
+                "Detalle del movimiento",
                 "Código: " + m.codigo + "\n"
                         + "Concepto: " + m.concepto + "\n"
                         + "Tipo: " + m.tipo + "\n"
                         + "Categoría: " + m.categoria + "\n"
                         + "Fecha: " + m.fecha + "\n"
                         + "Método de pago: " + m.metodo + "\n"
-                        + "Estado: " + m.estado,
-                "Detalle del movimiento",
-                JOptionPane.INFORMATION_MESSAGE
+                        + "Estado: " + m.estado
         );
     }
 
-    private void abrirModalNuevoMovimiento() {
-        JTextField txtConcepto = new JTextField(22);
+    private void abrirModalMovimiento(MovimientoRegistro existente) {
+        boolean esNuevo = (existente == null);
+        JTextField txtConcepto = new JTextField(esNuevo ? "" : existente.concepto, 22);
         JComboBox<String> cmbTipo = new JComboBox<>(new String[]{"Ingreso", "Gasto", "Por cobrar"});
         JComboBox<String> cmbCategoria = new JComboBox<>(new String[]{"Servicios", "Nómina", "Alquiler", "Productos", "Otros"});
         JComboBox<String> cmbMetodo = new JComboBox<>(new String[]{"Efectivo", "Tarjeta", "Transferencia"});
-        JTextField txtImporte = new JTextField(12);
+        JTextField txtImporte = new JTextField(esNuevo ? "" : String.valueOf(Math.abs(existente.importe)), 12);
+
+        if (!esNuevo) {
+            cmbTipo.setSelectedItem(existente.tipo);
+            cmbCategoria.setSelectedItem(existente.categoria);
+            cmbMetodo.setSelectedItem(existente.metodo);
+        }
 
         JPanel panel = new JPanel(new GridLayout(0, 1, 5, 5));
-        panel.add(new JLabel("Concepto *:"));
+        panel.setOpaque(false);
+        panel.add(Ui.label("Concepto *:", Font.BOLD, 12, Theme.TEXT));
         panel.add(txtConcepto);
-        panel.add(new JLabel("Tipo *:"));
+        panel.add(Ui.label("Tipo *:", Font.BOLD, 12, Theme.TEXT));
         panel.add(cmbTipo);
-        panel.add(new JLabel("Categoría *:"));
+        panel.add(Ui.label("Categoría *:", Font.BOLD, 12, Theme.TEXT));
         panel.add(cmbCategoria);
-        panel.add(new JLabel("Método de pago *:"));
+        panel.add(Ui.label("Método de pago *:", Font.BOLD, 12, Theme.TEXT));
         panel.add(cmbMetodo);
-        panel.add(new JLabel("Importe (RD$) *:"));
+        panel.add(Ui.label("Importe (RD$) *:", Font.BOLD, 12, Theme.TEXT));
         panel.add(txtImporte);
 
-        int res = JOptionPane.showConfirmDialog(
-                this, panel, "Nuevo movimiento", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        boolean ok = DialogoApp.formulario(
+                this,
+                esNuevo ? "Nuevo movimiento" : "Editar movimiento",
+                esNuevo ? "Registra un ingreso, gasto o cuenta por cobrar" : "Actualiza los datos de " + existente.codigo,
+                panel,
+                esNuevo ? "Guardar movimiento" : "Guardar cambios"
+        );
 
-        if (res == JOptionPane.OK_OPTION) {
+        if (ok) {
             String concepto = txtConcepto.getText().trim();
             if (concepto.isEmpty()) {
-                JOptionPane.showMessageDialog(this, "Ingresa un concepto.", "Aviso", JOptionPane.WARNING_MESSAGE);
+                DialogoApp.aviso(this, "Aviso", "Ingresa un concepto.");
                 return;
             }
             double monto;
@@ -375,7 +501,7 @@ public class MovimientosPage extends Page {
                 monto = Double.parseDouble(txtImporte.getText().trim().replace(",", ""));
                 if (monto <= 0) throw new NumberFormatException();
             } catch (NumberFormatException ex) {
-                JOptionPane.showMessageDialog(this, "Ingresa un importe válido mayor que 0.", "Aviso", JOptionPane.WARNING_MESSAGE);
+                DialogoApp.aviso(this, "Aviso", "Ingresa un importe válido mayor que 0.");
                 return;
             }
 
@@ -384,14 +510,47 @@ public class MovimientosPage extends Page {
             String metodo = (String) cmbMetodo.getSelectedItem();
             String estado = "Por cobrar".equals(tipo) ? "Pendiente" : ("Gasto".equals(tipo) ? "Pagado" : "Cobrado");
             double importeFinal = "Gasto".equals(tipo) ? -monto : monto;
-            String codigo = String.format("MOV-%03d", movimientos.size() + 1);
 
-            movimientos.add(0, new MovimientoRegistro(
-                    codigo, concepto, tipo, categoria, "29 nov 2026", "Nov", metodo, importeFinal, estado
-            ));
-            paginaActual = 1;
-            refrescarTabla();
-            notificarCambio();
+            ejecutarConCarga(esNuevo ? "Guardando movimiento..." : "Actualizando movimiento...", () -> {
+                if (esNuevo) {
+                    String codigo = String.format("MOV-%03d", movimientos.size() + 1);
+                    movimientos.add(0, new MovimientoRegistro(
+                            codigo, concepto, tipo, categoria, "29 nov 2026", "Nov", metodo, importeFinal, estado
+                    ));
+                    paginaActual = 1;
+                    refrescarTabla();
+                    notificarCambio();
+                    DialogoApp.info(this, "Movimiento creado", "El movimiento se registró correctamente.");
+                } else {
+                    existente.concepto = concepto;
+                    existente.tipo = tipo;
+                    existente.categoria = categoria;
+                    existente.metodo = metodo;
+                    existente.importe = importeFinal;
+                    existente.estado = estado;
+                    refrescarTabla();
+                    notificarCambio();
+                    DialogoApp.info(this, "Movimiento actualizado", "Los cambios se guardaron correctamente.");
+                }
+            });
+        }
+    }
+
+    private void eliminarMovimiento(MovimientoRegistro m) {
+        boolean conf = DialogoApp.confirmar(
+                this,
+                "Confirmar eliminación",
+                "¿Eliminar el movimiento " + m.codigo + " (" + m.concepto + ")?",
+                "Eliminar",
+                true
+        );
+        if (conf) {
+            ejecutarConCarga("Eliminando movimiento...", () -> {
+                movimientos.remove(m);
+                refrescarTabla();
+                notificarCambio();
+                DialogoApp.info(this, "Movimiento eliminado", "El movimiento se eliminó correctamente.");
+            });
         }
     }
 
@@ -407,8 +566,13 @@ public class MovimientosPage extends Page {
               .append(m.importe).append(",")
               .append(m.estado).append("\n");
         }
-        JTextArea area = new JTextArea(sb.toString(), 12, 55);
+        JTextArea area = new JTextArea(sb.toString(), 10, 50);
         area.setEditable(false);
-        JOptionPane.showMessageDialog(this, new JScrollPane(area), "Exportar movimientos (CSV)", JOptionPane.PLAIN_MESSAGE);
+        area.setFont(Theme.font(Font.PLAIN, 12));
+        area.setForeground(Theme.TEXT);
+        JScrollPane sp = new JScrollPane(area);
+        sp.setBorder(BorderFactory.createLineBorder(Theme.BORDER));
+        DialogoApp.formulario(this, "Exportar movimientos (CSV)", "Copia o revisa los registros exportados",
+                sp, "Cerrar");
     }
 }

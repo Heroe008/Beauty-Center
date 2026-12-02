@@ -10,6 +10,7 @@ import modelo.Cliente;
 import modelo.Servicio;
 
 import javax.swing.*;
+import javax.swing.border.EmptyBorder;
 import java.awt.*;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -17,7 +18,6 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.Arrays;
 import java.util.List;
-import javax.swing.border.EmptyBorder;
 
 public class CitasPage extends Page {
 
@@ -48,6 +48,8 @@ public class CitasPage extends Page {
         super("Citas", false);
 
         JButton exportar = Ui.outline("Exportar");
+        exportar.addActionListener(e -> exportarCsv());
+
         JButton nueva = Ui.primary("+ Nueva cita");
         nueva.addActionListener(e -> abrirModalCita(null));
         put(Ui.pageHeader("Citas", "calendar", Ui.row(10, exportar, nueva)));
@@ -104,6 +106,64 @@ public class CitasPage extends Page {
         refrescarTodo();
     }
 
+    private void ejecutarConCarga(String mensaje, Runnable accion) {
+        Window win = SwingUtilities.getWindowAncestor(this);
+        MainFrame mf = (win instanceof MainFrame) ? (MainFrame) win : null;
+        if (mf != null) {
+            mf.mostrarCarga(mensaje);
+        }
+        Timer t = new Timer(320, ev -> {
+            ((Timer) ev.getSource()).stop();
+            try {
+                accion.run();
+            } finally {
+                if (mf != null) {
+                    mf.ocultarCarga();
+                }
+            }
+        });
+        t.setRepeats(false);
+        t.start();
+    }
+
+    private static JButton botonCircularAccion(String iconName, String tooltip) {
+        JButton btn = new JButton() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                int s = Math.min(getWidth(), getHeight());
+                int x = (getWidth() - s) / 2;
+                int y = (getHeight() - s) / 2;
+                g2.setColor(getModel().isRollover() ? Theme.PRIMARY : Theme.PRIMARY_DARK);
+                g2.fillOval(x, y, s, s);
+                g2.dispose();
+                super.paintComponent(g);
+            }
+        };
+        btn.setIcon(Icons.of(iconName, 13, Color.WHITE));
+        btn.setToolTipText(tooltip);
+        btn.setPreferredSize(new Dimension(28, 28));
+        btn.setMinimumSize(new Dimension(28, 28));
+        btn.setMaximumSize(new Dimension(28, 28));
+        btn.setContentAreaFilled(false);
+        btn.setBorderPainted(false);
+        btn.setFocusPainted(false);
+        btn.setOpaque(false);
+        btn.setRolloverEnabled(true);
+        btn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        return btn;
+    }
+
+    private static JPanel filaAccionesCentrada(JButton... botones) {
+        JPanel fila = new JPanel(new FlowLayout(FlowLayout.CENTER, 8, 0));
+        fila.setOpaque(false);
+        for (JButton b : botones) {
+            fila.add(b);
+        }
+        return fila;
+    }
+
     private void abrirMenuFiltroEstado() {
         JPopupMenu menu = new JPopupMenu();
         menu.setBackground(Color.WHITE);
@@ -114,6 +174,7 @@ public class CitasPage extends Page {
             final String estado = estados.get(i);
             JMenuItem item = new JMenuItem(estado);
             item.setFont(Theme.font(Font.PLAIN, 12));
+            item.setBackground(Color.WHITE);
             item.addActionListener(ev -> {
                 filtroEstado = estado;
                 btnFiltrar.setText("Todos".equals(estado) ? "Filtrar" : estado);
@@ -142,7 +203,7 @@ public class CitasPage extends Page {
 
             cargarTabla();
         } catch (DaoException e) {
-            JOptionPane.showMessageDialog(this, e.getMessage(), "Error de base de datos", JOptionPane.ERROR_MESSAGE);
+            DialogoApp.error(this, "Error de base de datos", e.getMessage());
         }
     }
 
@@ -165,9 +226,9 @@ public class CitasPage extends Page {
                 String fechaStr = ct.getFecha() != null ? ct.getFecha().format(FMT_FECHA) : "";
                 String horaStr = ct.getHora() != null ? ct.getHora().format(FMT_HORA) : "";
 
-                JButton ver = Ui.iconButton("eye", "Ver");
-                JButton edit = Ui.iconButton("edit", "Editar");
-                JButton del = Ui.iconButton("trash", "Eliminar");
+                JButton ver = botonCircularAccion("eye", "Ver");
+                JButton edit = botonCircularAccion("edit", "Editar");
+                JButton del = botonCircularAccion("trash", "Eliminar");
 
                 ver.addActionListener(e -> mostrarDetalleCita(ct));
                 edit.addActionListener(e -> abrirModalCita(ct));
@@ -179,7 +240,7 @@ public class CitasPage extends Page {
                         fechaStr,
                         horaStr,
                         Ui.estado(ct.getEstado()),
-                        Ui.row(8, ver, edit, del)
+                        filaAccionesCentrada(ver, edit, del)
                 );
             }
 
@@ -193,7 +254,7 @@ public class CitasPage extends Page {
 
             actualizarBotonesPaginacion();
         } catch (DaoException e) {
-            JOptionPane.showMessageDialog(this, e.getMessage(), "Error al cargar citas", JOptionPane.ERROR_MESSAGE);
+            DialogoApp.error(this, "Error al cargar citas", e.getMessage());
         }
     }
 
@@ -270,7 +331,7 @@ public class CitasPage extends Page {
                 + "Duración: " + ct.getDuracionMin() + " min\n"
                 + "Estado: " + ct.getEstado() + "\n"
                 + "Notas: " + notasStr;
-        JOptionPane.showMessageDialog(this, msg, "Detalle de cita", JOptionPane.INFORMATION_MESSAGE);
+        DialogoApp.info(this, "Detalle de cita", msg);
     }
 
     private void abrirModalCita(Cita existente) {
@@ -279,9 +340,8 @@ public class CitasPage extends Page {
             List<Servicio> servicios = servicioDAO.listarTodos();
 
             if (clientes.isEmpty() || servicios.isEmpty()) {
-                JOptionPane.showMessageDialog(this,
-                        "Debe haber al menos un cliente y un servicio registrado.",
-                        "Aviso", JOptionPane.WARNING_MESSAGE);
+                DialogoApp.aviso(this, "Aviso",
+                        "Debe haber al menos un cliente y un servicio registrado.");
                 return;
             }
 
@@ -330,26 +390,32 @@ public class CitasPage extends Page {
             });
 
             JPanel panel = new JPanel(new GridLayout(0, 1, 5, 5));
-            panel.add(new JLabel("Cliente *:"));
+            panel.setOpaque(false);
+            panel.add(Ui.label("Cliente *:", Font.BOLD, 12, Theme.TEXT));
             panel.add(cmbCliente);
-            panel.add(new JLabel("Servicio *:"));
+            panel.add(Ui.label("Servicio *:", Font.BOLD, 12, Theme.TEXT));
             panel.add(cmbServicio);
-            panel.add(new JLabel("Fecha (AAAA-MM-DD) *:"));
+            panel.add(Ui.label("Fecha (AAAA-MM-DD) *:", Font.BOLD, 12, Theme.TEXT));
             panel.add(txtFecha);
-            panel.add(new JLabel("Hora (HH:MM, 24h) *:"));
+            panel.add(Ui.label("Hora (HH:MM, 24h) *:", Font.BOLD, 12, Theme.TEXT));
             panel.add(txtHora);
-            panel.add(new JLabel("Duración (minutos) *:"));
+            panel.add(Ui.label("Duración (minutos) *:", Font.BOLD, 12, Theme.TEXT));
             panel.add(spDuracion);
-            panel.add(new JLabel("Estado:"));
+            panel.add(Ui.label("Estado:", Font.BOLD, 12, Theme.TEXT));
             panel.add(cmbEstado);
-            panel.add(new JLabel("Notas:"));
+            panel.add(Ui.label("Notas:", Font.BOLD, 12, Theme.TEXT));
             panel.add(txtNotas);
 
-            String titulo = existente == null ? "Nueva cita" : "Editar cita";
-            int res = JOptionPane.showConfirmDialog(
-                    this, panel, titulo, JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+            boolean esNueva = (existente == null);
+            boolean ok = DialogoApp.formulario(
+                    this,
+                    esNueva ? "Nueva cita" : "Editar cita",
+                    esNueva ? "Agenda un servicio para un cliente" : "Actualiza los datos de la cita",
+                    panel,
+                    esNueva ? "Crear cita" : "Guardar cambios"
+            );
 
-            if (res == JOptionPane.OK_OPTION) {
+            if (ok) {
                 Cliente cliSel = (Cliente) cmbCliente.getSelectedItem();
                 Servicio srvSel = (Servicio) cmbServicio.getSelectedItem();
                 LocalDate fecha = LocalDate.parse(txtFecha.getText().trim());
@@ -358,55 +424,90 @@ public class CitasPage extends Page {
                 String estado = (String) cmbEstado.getSelectedItem();
                 String notas = txtNotas.getText().trim();
 
-                if (existente == null) {
-                    Cita nuevaCita = new Cita(
-                            cliSel != null ? cliSel.getId() : 0,
-                            srvSel != null ? srvSel.getId() : 0,
-                            fecha, hora, duracion, estado, notas);
-                    citaDAO.insertar(nuevaCita);
-                    JOptionPane.showMessageDialog(this, "Cita creada correctamente.");
-                } else {
-                    existente.setClienteId(cliSel != null ? cliSel.getId() : 0);
-                    existente.setServicioId(srvSel != null ? srvSel.getId() : 0);
-                    existente.setFecha(fecha);
-                    existente.setHora(hora);
-                    existente.setDuracionMin(duracion);
-                    existente.setEstado(estado);
-                    existente.setNotas(notas);
-                    citaDAO.actualizar(existente);
-                    JOptionPane.showMessageDialog(this, "Cita actualizada correctamente.");
-                }
-                refrescarTodo();
+                ejecutarConCarga(esNueva ? "Guardando cita..." : "Actualizando cita...", () -> {
+                    try {
+                        if (esNueva) {
+                            Cita nuevaCita = new Cita(
+                                    cliSel != null ? cliSel.getId() : 0,
+                                    srvSel != null ? srvSel.getId() : 0,
+                                    fecha, hora, duracion, estado, notas);
+                            citaDAO.insertar(nuevaCita);
+                            refrescarTodo();
+                            DialogoApp.info(this, "Cita creada", "La cita se registró correctamente.");
+                        } else {
+                            existente.setClienteId(cliSel != null ? cliSel.getId() : 0);
+                            existente.setServicioId(srvSel != null ? srvSel.getId() : 0);
+                            existente.setFecha(fecha);
+                            existente.setHora(hora);
+                            existente.setDuracionMin(duracion);
+                            existente.setEstado(estado);
+                            existente.setNotas(notas);
+                            citaDAO.actualizar(existente);
+                            refrescarTodo();
+                            DialogoApp.info(this, "Cita actualizada", "Los cambios se guardaron correctamente.");
+                        }
+                    } catch (DaoException ex) {
+                        DialogoApp.error(this, "Error", ex.getMessage());
+                    } catch (IllegalArgumentException iae) {
+                        DialogoApp.aviso(this, "Validación", iae.getMessage());
+                    }
+                });
             }
         } catch (DateTimeParseException dtpe) {
-            JOptionPane.showMessageDialog(this,
-                    "Revisa el formato de fecha (AAAA-MM-DD) y hora (HH:MM, por ejemplo 09:00 o 14:30).",
-                    "Formato inválido", JOptionPane.WARNING_MESSAGE);
+            DialogoApp.aviso(this, "Formato inválido",
+                    "Revisa el formato de fecha (AAAA-MM-DD) y hora (HH:MM, por ejemplo 09:00 o 14:30).");
         } catch (DaoException ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
+            DialogoApp.error(this, "Error", ex.getMessage());
         } catch (IllegalArgumentException iae) {
-            JOptionPane.showMessageDialog(this, iae.getMessage(), "Validación", JOptionPane.WARNING_MESSAGE);
+            DialogoApp.aviso(this, "Validación", iae.getMessage());
         }
     }
 
     private void eliminarCita(Cita ct) {
-        int conf = JOptionPane.showConfirmDialog(
+        boolean conf = DialogoApp.confirmar(
                 this,
-                "¿Eliminar la cita de " + ct.getCliente() + " (" + ct.getServicio() + ")?",
                 "Confirmar eliminación",
-                JOptionPane.YES_NO_OPTION,
-                JOptionPane.WARNING_MESSAGE);
+                "¿Eliminar la cita de " + ct.getCliente() + " (" + ct.getServicio() + ")?",
+                "Eliminar",
+                true
+        );
 
-        if (conf == JOptionPane.YES_OPTION) {
-            try {
-                citaDAO.eliminar(ct.getId());
-                refrescarTodo();
-                JOptionPane.showMessageDialog(this, "Cita eliminada.");
-            } catch (DaoException ex) {
-                JOptionPane.showMessageDialog(this,
-                        ex.getMessage() + "\nSi tiene un pago asociado, cámbiala a 'Cancelada' en lugar de eliminarla.",
-                        "No se pudo eliminar", JOptionPane.ERROR_MESSAGE);
+        if (conf) {
+            ejecutarConCarga("Eliminando cita...", () -> {
+                try {
+                    citaDAO.eliminar(ct.getId());
+                    refrescarTodo();
+                    DialogoApp.info(this, "Cita eliminada", "La cita se eliminó correctamente.");
+                } catch (DaoException ex) {
+                    DialogoApp.error(this, "No se pudo eliminar",
+                            ex.getMessage() + "\nSi tiene un pago asociado, cámbiala a 'Cancelada' en lugar de eliminarla.");
+                }
+            });
+        }
+    }
+
+    private void exportarCsv() {
+        try {
+            String texto = buscador.getText() == null ? "" : buscador.getText().trim();
+            List<Cita> lista = citaDAO.listar(texto, filtroEstado, 1000, 0);
+            StringBuilder sb = new StringBuilder("Cliente,Servicio,Fecha,Hora,Estado\n");
+            for (Cita ct : lista) {
+                sb.append("\"").append(ct.getCliente() != null ? ct.getCliente().replace("\"", "") : "").append("\",")
+                  .append("\"").append(ct.getServicio() != null ? ct.getServicio().replace("\"", "") : "").append("\",")
+                  .append(ct.getFecha() != null ? ct.getFecha().toString() : "").append(",")
+                  .append(ct.getHora() != null ? ct.getHora().toString() : "").append(",")
+                  .append(ct.getEstado() != null ? ct.getEstado() : "").append("\n");
             }
+            JTextArea area = new JTextArea(sb.toString(), 10, 50);
+            area.setEditable(false);
+            area.setFont(Theme.font(Font.PLAIN, 12));
+            area.setForeground(Theme.TEXT);
+            JScrollPane sp = new JScrollPane(area);
+            sp.setBorder(BorderFactory.createLineBorder(Theme.BORDER));
+            DialogoApp.formulario(this, "Exportar citas (CSV)", "Copia o revisa los registros exportados",
+                    sp, "Cerrar");
+        } catch (DaoException ex) {
+            DialogoApp.error(this, "Error", ex.getMessage());
         }
     }
 

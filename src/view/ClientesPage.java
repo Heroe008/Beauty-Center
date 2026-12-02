@@ -8,7 +8,6 @@ import modelo.ClienteStats;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
-import java.awt.event.ActionListener;
 import java.util.List;
 
 public class ClientesPage extends Page {
@@ -98,6 +97,64 @@ public class ClientesPage extends Page {
         refrescarTodo();
     }
 
+    private void ejecutarConCarga(String mensaje, Runnable accion) {
+        Window win = SwingUtilities.getWindowAncestor(this);
+        MainFrame mf = (win instanceof MainFrame) ? (MainFrame) win : null;
+        if (mf != null) {
+            mf.mostrarCarga(mensaje);
+        }
+        Timer t = new Timer(320, ev -> {
+            ((Timer) ev.getSource()).stop();
+            try {
+                accion.run();
+            } finally {
+                if (mf != null) {
+                    mf.ocultarCarga();
+                }
+            }
+        });
+        t.setRepeats(false);
+        t.start();
+    }
+
+    private static JButton botonCircularAccion(String iconName, String tooltip) {
+        JButton btn = new JButton() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                int s = Math.min(getWidth(), getHeight());
+                int x = (getWidth() - s) / 2;
+                int y = (getHeight() - s) / 2;
+                g2.setColor(getModel().isRollover() ? Theme.PRIMARY : Theme.PRIMARY_DARK);
+                g2.fillOval(x, y, s, s);
+                g2.dispose();
+                super.paintComponent(g);
+            }
+        };
+        btn.setIcon(Icons.of(iconName, 13, Color.WHITE));
+        btn.setToolTipText(tooltip);
+        btn.setPreferredSize(new Dimension(28, 28));
+        btn.setMinimumSize(new Dimension(28, 28));
+        btn.setMaximumSize(new Dimension(28, 28));
+        btn.setContentAreaFilled(false);
+        btn.setBorderPainted(false);
+        btn.setFocusPainted(false);
+        btn.setOpaque(false);
+        btn.setRolloverEnabled(true);
+        btn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        return btn;
+    }
+
+    private static JPanel filaAccionesCentrada(JButton... botones) {
+        JPanel fila = new JPanel(new FlowLayout(FlowLayout.CENTER, 8, 0));
+        fila.setOpaque(false);
+        for (JButton b : botones) {
+            fila.add(b);
+        }
+        return fila;
+    }
+
     private void abrirMenuFiltroEstado() {
         JPopupMenu menu = new JPopupMenu();
         menu.setBackground(Color.WHITE);
@@ -107,6 +164,7 @@ public class ClientesPage extends Page {
         for (final String est : estados) {
             JMenuItem item = new JMenuItem(est);
             item.setFont(Theme.font(Font.PLAIN, 12));
+            item.setBackground(Color.WHITE);
             item.addActionListener(ev -> {
                 filtroEstado = est;
                 btnFiltrar.setText("Todos".equals(est) ? "Filtrar" : est);
@@ -128,7 +186,7 @@ public class ClientesPage extends Page {
 
             cargarTabla();
         } catch (DaoException e) {
-            JOptionPane.showMessageDialog(this, e.getMessage(), "Error al cargar clientes", JOptionPane.ERROR_MESSAGE);
+            DialogoApp.error(this, "Error al cargar clientes", e.getMessage());
         }
     }
 
@@ -153,9 +211,9 @@ public class ClientesPage extends Page {
                 final Cliente cl = filtrados.get(i);
                 String estado = cl.getEstado() != null ? cl.getEstado() : "Activo";
 
-                JButton ver = Ui.iconButton("eye", "Ver");
-                JButton edit = Ui.iconButton("edit", "Editar");
-                JButton del = Ui.iconButton("trash", "Eliminar");
+                JButton ver = botonCircularAccion("eye", "Ver");
+                JButton edit = botonCircularAccion("edit", "Editar");
+                JButton del = botonCircularAccion("trash", "Eliminar");
 
                 ver.addActionListener(e -> mostrarDetalleCliente(cl));
                 edit.addActionListener(e -> abrirModalCliente(cl));
@@ -172,7 +230,7 @@ public class ClientesPage extends Page {
                         cl.getEmail() != null ? cl.getEmail() : "",
                         String.valueOf(cl.getVisitas()),
                         Ui.estado(estado),
-                        Ui.row(8, ver, edit, del)
+                        filaAccionesCentrada(ver, edit, del)
                 );
             }
 
@@ -184,22 +242,21 @@ public class ClientesPage extends Page {
 
             actualizarBotonesPaginacion();
         } catch (DaoException e) {
-            JOptionPane.showMessageDialog(this, e.getMessage(), "Error al cargar clientes", JOptionPane.ERROR_MESSAGE);
+            DialogoApp.error(this, "Error al cargar clientes", e.getMessage());
         }
     }
 
     private void mostrarDetalleCliente(Cliente cl) {
-        JOptionPane.showMessageDialog(
+        DialogoApp.info(
                 this,
+                "Detalle del cliente",
                 "Código: " + (cl.getCodigo() != null ? cl.getCodigo() : "-") + "\n"
                         + "Nombre: " + cl.getNombre() + "\n"
                         + "Teléfono: " + (cl.getTelefono() != null ? cl.getTelefono() : "-") + "\n"
                         + "Correo: " + (cl.getEmail() != null ? cl.getEmail() : "-") + "\n"
                         + "Visitas: " + cl.getVisitas() + "\n"
                         + "Estado: " + (cl.getEstado() != null ? cl.getEstado() : "Activo") + "\n"
-                        + "Notas: " + (cl.getNotas() != null && !cl.getNotas().isBlank() ? cl.getNotas() : "Sin notas"),
-                "Detalle del cliente",
-                JOptionPane.INFORMATION_MESSAGE
+                        + "Notas: " + (cl.getNotas() != null && !cl.getNotas().isBlank() ? cl.getNotas() : "Sin notas")
         );
     }
 
@@ -210,60 +267,77 @@ public class ClientesPage extends Page {
         JTextField txtNotas = new JTextField(existente != null && existente.getNotas() != null ? existente.getNotas() : "", 22);
 
         JPanel panel = new JPanel(new GridLayout(0, 1, 5, 5));
-        panel.add(new JLabel("Nombre *:"));
+        panel.setOpaque(false);
+        panel.add(Ui.label("Nombre *:", Font.BOLD, 12, Theme.TEXT));
         panel.add(txtNombre);
-        panel.add(new JLabel("Teléfono:"));
+        panel.add(Ui.label("Teléfono:", Font.BOLD, 12, Theme.TEXT));
         panel.add(txtTel);
-        panel.add(new JLabel("Correo:"));
+        panel.add(Ui.label("Correo:", Font.BOLD, 12, Theme.TEXT));
         panel.add(txtEmail);
-        panel.add(new JLabel("Notas:"));
+        panel.add(Ui.label("Notas:", Font.BOLD, 12, Theme.TEXT));
         panel.add(txtNotas);
 
-        int res = JOptionPane.showConfirmDialog(
-                this, panel, existente == null ? "Nuevo cliente" : "Editar cliente",
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE
+        boolean esNuevo = (existente == null);
+        boolean ok = DialogoApp.formulario(
+                this,
+                esNuevo ? "Nuevo cliente" : "Editar cliente",
+                esNuevo ? "Registra un nuevo cliente en el sistema" : "Modifica la información del cliente",
+                panel,
+                esNuevo ? "Guardar cliente" : "Guardar cambios"
         );
 
-        if (res == JOptionPane.OK_OPTION) {
+        if (ok) {
             String nombre = txtNombre.getText().trim();
             if (nombre.isEmpty()) {
-                JOptionPane.showMessageDialog(this, "Ingresa el nombre del cliente.", "Aviso", JOptionPane.WARNING_MESSAGE);
+                DialogoApp.aviso(this, "Aviso", "Ingresa el nombre del cliente.");
                 return;
             }
-            try {
-                Cliente cli = existente != null ? existente : new Cliente();
-                cli.setNombre(nombre);
-                cli.setTelefono(txtTel.getText().trim());
-                cli.setEmail(txtEmail.getText().trim());
-                cli.setNotas(txtNotas.getText().trim());
+            String tel = txtTel.getText().trim();
+            String email = txtEmail.getText().trim();
+            String notas = txtNotas.getText().trim();
 
-                if (existente == null) {
-                    clienteDAO.insertar(cli);
-                } else {
-                    clienteDAO.actualizar(cli);
+            ejecutarConCarga(esNuevo ? "Guardando cliente..." : "Actualizando cliente...", () -> {
+                try {
+                    Cliente cli = existente != null ? existente : new Cliente();
+                    cli.setNombre(nombre);
+                    cli.setTelefono(tel);
+                    cli.setEmail(email);
+                    cli.setNotas(notas);
+
+                    if (esNuevo) {
+                        clienteDAO.insertar(cli);
+                        refrescarTodo();
+                        DialogoApp.info(this, "Cliente creado", "El cliente se registró correctamente.");
+                    } else {
+                        clienteDAO.actualizar(cli);
+                        refrescarTodo();
+                        DialogoApp.info(this, "Cliente actualizado", "Los datos se actualizaron correctamente.");
+                    }
+                } catch (DaoException ex) {
+                    DialogoApp.error(this, "Error", ex.getMessage());
                 }
-                refrescarTodo();
-            } catch (DaoException ex) {
-                JOptionPane.showMessageDialog(this, ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-            }
+            });
         }
     }
 
     private void eliminarCliente(Cliente cl) {
-        int conf = JOptionPane.showConfirmDialog(
+        boolean conf = DialogoApp.confirmar(
                 this,
-                "¿Eliminar al cliente " + cl.getNombre() + "?",
                 "Confirmar eliminación",
-                JOptionPane.YES_NO_OPTION,
-                JOptionPane.WARNING_MESSAGE
+                "¿Eliminar al cliente " + cl.getNombre() + "?",
+                "Eliminar",
+                true
         );
-        if (conf == JOptionPane.YES_OPTION) {
-            try {
-                clienteDAO.eliminar(cl.getId());
-                refrescarTodo();
-            } catch (DaoException ex) {
-                JOptionPane.showMessageDialog(this, ex.getMessage(), "No se pudo eliminar", JOptionPane.ERROR_MESSAGE);
-            }
+        if (conf) {
+            ejecutarConCarga("Eliminando cliente...", () -> {
+                try {
+                    clienteDAO.eliminar(cl.getId());
+                    refrescarTodo();
+                    DialogoApp.info(this, "Cliente eliminado", "El cliente se eliminó correctamente.");
+                } catch (DaoException ex) {
+                    DialogoApp.error(this, "No se pudo eliminar", ex.getMessage());
+                }
+            });
         }
     }
 
@@ -280,11 +354,16 @@ public class ClientesPage extends Page {
                   .append(cl.getVisitas()).append(",")
                   .append(cl.getEstado() != null ? cl.getEstado() : "Activo").append("\n");
             }
-            JTextArea area = new JTextArea(sb.toString(), 12, 55);
+            JTextArea area = new JTextArea(sb.toString(), 10, 50);
             area.setEditable(false);
-            JOptionPane.showMessageDialog(this, new JScrollPane(area), "Exportar clientes (CSV)", JOptionPane.PLAIN_MESSAGE);
+            area.setFont(Theme.font(Font.PLAIN, 12));
+            area.setForeground(Theme.TEXT);
+            JScrollPane sp = new JScrollPane(area);
+            sp.setBorder(BorderFactory.createLineBorder(Theme.BORDER));
+            DialogoApp.formulario(this, "Exportar clientes (CSV)", "Copia o revisa los registros exportados",
+                    sp, "Cerrar");
         } catch (DaoException ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
+            DialogoApp.error(this, "Error", ex.getMessage());
         }
     }
 

@@ -180,7 +180,18 @@ public class MainFrame extends JFrame {
         navegadoInicial = true;
 
         setMinimumSize(new Dimension(1100, 680));
+        forzarPantallaCompleta();
+    }
+
+    private void forzarPantallaCompleta() {
         setExtendedState(getExtendedState() | JFrame.MAXIMIZED_BOTH);
+        addWindowStateListener(e -> {
+            if (isDisplayable() && isVisible()
+                    && (e.getNewState() & JFrame.MAXIMIZED_BOTH) != JFrame.MAXIMIZED_BOTH
+                    && e.getNewState() != JFrame.ICONIFIED) {
+                SwingUtilities.invokeLater(() -> setExtendedState(getExtendedState() | JFrame.MAXIMIZED_BOTH));
+            }
+        });
     }
 
     public void mostrarCarga(String mensaje) {
@@ -373,6 +384,26 @@ public class MainFrame extends JFrame {
         nav.put(key, item);
         side.add(item);
         side.add(Box.createVerticalStrut(4));
+    }
+    
+    private void ejecutarConCarga(String mensaje, Runnable accion) {
+        Window win = SwingUtilities.getWindowAncestor(this);
+        MainFrame mf = (win instanceof MainFrame) ? (MainFrame) win : null;
+        if (mf != null) {
+            mf.mostrarCarga(mensaje);
+        }
+        Timer t = new Timer(320, ev -> {
+            ((Timer) ev.getSource()).stop();
+            try {
+                accion.run();
+            } finally {
+                if (mf != null) {
+                    mf.ocultarCarga();
+                }
+            }
+        });
+        t.setRepeats(false);
+        t.start();
     }
 
     public static void main(String[] args) {
